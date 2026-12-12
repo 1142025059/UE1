@@ -1,0 +1,7 @@
+Name,DisplayName,Health,WalkSpeed,SprintSpeed,Damage,AttackRange,AttackCooldown,AggroRadius,ThreatCost,SpawnWeight
+Name,String,Float,Float,Float,Float,Float,Float,Float,Int32,Float
+Z_Walker,普通感染者,120,110,320,18,140,1.6,1200,1,100
+Z_Runner,奔跑者,80,150,520,14,130,1.2,1500,2,45
+Z_Bloater,肿胀者,200,85,0,26,160,2.2,900,4,18
+Z_Screamer,尖叫者,90,100,300,8,150,2.0,1400,3,12
+Z_Brute,蛮力者,650,120,360,45,190,2.4,1100,6,8

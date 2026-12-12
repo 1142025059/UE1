@@ -1,0 +1,10 @@
+﻿RowId,TriggerDay,DistrictCount,ThreatMultiplier,DurationNights,ResourceBonus
+Name,Int32,Int32,Float,Int32,Float
+T_01,3,1,1.80,3,0.50
+T_02,6,2,1.85,3,0.50
+T_03,9,2,1.90,3,0.50
+T_04,12,3,2.00,3,0.60
+T_05,15,3,2.10,3,0.60
+T_06,18,4,2.20,3,0.70
+T_07,21,4,2.30,3,0.70
+T_08,24,5,2.40,3,0.80

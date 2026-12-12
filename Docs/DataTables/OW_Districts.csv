@@ -1,0 +1,10 @@
+﻿RowId,DisplayName,Ring,DistanceM,RiskLevel,ThreatBase,LootTier,PrimaryLootTag,TravelSec,bShelterCandidate,FlavorText
+Name,String,Name,Int32,Int32,Float,Int32,Name,Float,Bool,String
+R04,梧桐里住宅区,Near,600,1,1.00,1,Mat_Wood,90,True,老楼和晾衣绳 每扇窗后面都可能是空的
+C02,长青商业街,Near,900,2,1.15,2,Item_Ammo,150,True,卷帘门半开着 里面的东西还没被搬完
+B00,地下管网,Near,1200,2,1.30,3,Item_Rare,210,False,没有光 但你听得见它们在管道里爬
+I03,城西工业区,Mid,1600,3,1.50,3,Mat_Metal,260,True,吊车停在半空 钢架下堆着没运走的货柜
+H01,市第三医院,Mid,2100,3,1.60,4,Item_Med,330,True,走廊里的隔离帘还拉着 药房在最里面
+W05,北岸水厂,Far,3000,4,1.90,4,Item_Water,450,True,水塔满着 但从这里看不到回城的路
+F07,黑松林,Far,3400,3,1.40,3,Mat_Wood,510,False,林子会吃掉声音 也会吃掉方向
+M09,国道检查站,Extreme,4500,5,2.40,5,Item_Gun,660,True,铁丝网后面是枪 也是五公里外就能看见的你

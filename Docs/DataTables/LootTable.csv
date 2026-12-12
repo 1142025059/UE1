@@ -1,0 +1,15 @@
+RowId,Container,ItemId,Weight,MinCount,MaxCount
+Name,Name,Name,Float,Int32,Int32
+Crate_Ammo_Pistol,Crate,Ammo_Pistol,35,12,24
+Crate_Ammo_Shotgun,Crate,Ammo_Shotgun,12,6,12
+Crate_Scrap,Crate,Scrap,50,8,18
+Crate_Plank,Crate,Barricade_Plank,25,1,3
+Cabinet_Medkit,Cabinet,Medkit,18,1,1
+Cabinet_Ammo_Pistol,Cabinet,Ammo_Pistol,30,8,16
+Cabinet_Scrap,Cabinet,Scrap,45,6,14
+Corpse_Ammo_Pistol,Corpse,Ammo_Pistol,22,6,12
+Corpse_Medkit,Corpse,Medkit,10,1,1
+Corpse_Scrap,Corpse,Scrap,30,4,10
+Car_Ammo_Shotgun,Car,Ammo_Shotgun,20,4,10
+Car_Scrap,Car,Scrap,40,10,22
+Car_Trap,Car,SpikeTrap,8,1,1

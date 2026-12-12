@@ -1,0 +1,8 @@
+﻿RowId,DisplayName,VisibilityScale,NoiseScale,TempDeltaC,Weight,EffectTag
+Name,String,Float,Float,Float,Float,Name
+Clear,晴,1.00,1.00,0.0,30,None
+Overcast,阴,0.90,1.00,-2.0,28,None
+Rain,雨,0.75,1.05,-4.0,20,Wet_Slow
+Storm,雷暴,0.55,1.20,-6.0,7,Noise_Mask
+Fog,浓雾,0.45,0.85,-1.0,10,Stealth_Plus
+Ashfall,灰烬雨,0.65,0.95,-3.0,5,Cough_Drain

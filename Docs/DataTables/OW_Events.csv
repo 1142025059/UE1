@@ -1,0 +1,8 @@
+﻿RowId,DisplayName,Chance,Condition,ChoiceA,ChoiceB,ChoiceATag,ChoiceBTag
+Name,String,Float,Name,String,String,Name,Name
+E_SoS,求救信号,0.08,Any,过去看看,绕开,Encounter_Ambush,None
+E_Airdrop,空投烟柱,0.03,EveryTwoDays,抢先去抢,等烟散了再走,Loot_Military,None
+E_Horde,尸群迁徙,0.25,Tide,绕路,等它过去,None,Horde_Spawn
+E_Collapse,楼体塌方,0.05,Interior,炸墙开路,走地下管网,Noise_Loud,Detour_Underground
+E_Convoy,逃亡者车队,0.03,RingFar,搜残骸,直接离开,Loot_Fuel,None
+E_GasLeak,燃气泄漏,0.06,RingMid,关阀门,不管它,Item_Fuel,Fire_Risk

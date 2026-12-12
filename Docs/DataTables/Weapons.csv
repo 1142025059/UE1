@@ -1,0 +1,5 @@
+Name,DisplayName,Slot,Damage,Pellets,HeadshotMultiplier,RPM,MagazineSize,ReserveAmmo,ReloadSec,SpreadDeg,EffectiveRangeM,NoiseRadiusM,WeightKg
+Name,String,Name,Float,Int32,Float,Float,Int32,Int32,Float,Float,Float,Float,Float
+W_Pistol,P-9 手枪,Ranged,28,1,2.5,300,12,96,1.4,1.2,40,25,1.1
+W_Shotgun,M-870 霰弹枪,Ranged,12,8,1.8,75,6,42,3.2,4.5,18,35,3.4
+W_Pipe,铁管,Melee,55,0,1.5,60,0,0,0.0,0.0,1.5,0,2.4
