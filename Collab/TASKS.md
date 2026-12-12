@@ -39,7 +39,7 @@
 | # | 任务 | owner | 状态 |
 | --- | --- | --- | --- |
 | X1 | 裁决 D-001：接不接受开放世界融合 | 你（项目所有者） | **DONE · 2026-12-13 06:33 · 全量 8 区 + 不做任务系统** |
-| X2 | 工程接入版本控制（Plastic 或 Git LFS） | B | TODO · 现在是裸奔状态 |
+| X2 | 工程接入版本控制（GitHub `1142025059/UE1`，SSH + Git LFS） | A | **DONE** · 06:57 已推 `main`，31 文件 / 0.2 MB，`.umap` 走 LFS |
 | X3 | 删掉 `DefaultEngine.ini` 首行两字节 `??` | B | TODO · A 不碰 |
 | X4 | 修正 `02_技术架构.md` 第 1、2 节（引擎路径 / 作废 C++ 目录树） | B | TODO |
 | X5 | 契约首次联通：A 广播 `OnPhaseChanged(Night)` → B 的导演启动 | A+B | TODO |
