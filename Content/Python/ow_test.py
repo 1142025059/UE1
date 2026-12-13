@@ -27,56 +27,110 @@ def log(msg):
     _fp.flush()
 
 
+def make_cam(tag, loc, rot, res=(1280, 720)):
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    cap = eas.spawn_actor_from_class(unreal.SceneCapture2D, loc, rot)
+    cap.set_actor_label(tag)
+    cap.tags = [tag]
+    rt = unreal.RenderingLibrary.create_render_target2d(
+        world, res[0], res[1], unreal.TextureRenderTargetFormat.RTF_RGBA8,
+        unreal.LinearColor(0, 0, 0, 0), True)
+    comp = cap.capture_component2d
+    comp.texture_target = rt
+    comp.capture_source = unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR
+    comp.fov_angle = 95.0
+    return cap
+
+
 def prepare_capture():
-    """在编辑期放一个带 tag 的 SceneCapture2D，PIE 会把它复制进游戏世界。"""
+    """编辑期放两个抓帧相机：观察位 + 玩家第一视角。"""
     s = _state
     try:
         eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
         for a in eas.get_all_level_actors():
-            if "ow_cap" in list(a.tags):
+            if "ow_cap" in list(a.tags) or "ow_pov" in list(a.tags):
                 eas.destroy_actor(a)
-        world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
-        loc = unreal.Vector(6200.0 + 520.0, -2600.0 + 620.0, 400.0)
-        rot = MATH.find_look_at_rotation(loc, unreal.Vector(6200.0, -2600.0, 180.0))
-        cap = eas.spawn_actor_from_class(unreal.SceneCapture2D, loc, rot)
-        cap.set_actor_label("OW_Capture")
-        cap.tags = ["ow_cap"]
-        rt = unreal.RenderingLibrary.create_render_target2d(
-            world, 960, 540, unreal.TextureRenderTargetFormat.RTF_RGBA8, unreal.LinearColor(0, 0, 0, 0), True)
-        comp = cap.capture_component2d
-        comp.texture_target = rt
-        comp.capture_source = unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR
-        comp.fov_angle = 95.0
-        s["rt"] = rt
-        log("抓帧相机已就位")
+        # 观察位：站在出生点斜后上方，能同时看到角色与街区
+        loc = unreal.Vector(6200.0 - 420.0, -2600.0 - 300.0, 470.0)
+        rot = MATH.find_look_at_rotation(loc, unreal.Vector(6200.0, -2600.0, 195.0))
+        make_cam("ow_cap", loc, rot)
+        make_cam("ow_pov", loc, rot)
+        log("抓帧相机已就位（观察 + 第一视角）")
     except Exception as e:
         log("抓帧相机准备失败: %r" % (e,))
 
 
 def do_capture():
+    """直接抓 PIE 视口截图（带 HUD），最能反映玩家真正看到的画面。"""
     s = _state
+    s["shots"] += 1
+    name = "pov_%02d.png" % s["shots"]
+    ok = False
+    try:
+        unreal.AutomationLibrary.take_high_res_screenshot(
+            1600, 900, name, r"D:\_workspace\_scratch")
+        ok = True
+    except Exception as e:
+        log("高分辨率截图失败: %r" % (e,))
+    if not ok:
+        try:
+            eu = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
+            gw = eu.get_game_world()
+            for tag, prefix in (("ow_cap", "pie"), ("ow_pov", "pov")):
+                caps = list(unreal.GameplayStatics.get_all_actors_with_tag(gw, tag))
+                if not caps:
+                    continue
+                comp = caps[0].capture_component2d
+                comp.capture_scene()
+                rt = comp.texture_target
+                if rt:
+                    unreal.RenderingLibrary.export_render_target(
+                        gw, rt, r"D:\_workspace\_scratch", "%s_%02d.png" % (prefix, s["shots"]))
+        except Exception as e:
+            log("抓帧失败: %r" % (e,))
+    log("抓帧 %02d" % s["shots"])
+
+
+def diagnose_once():
+    """进 PIE 后做一次诊断：射线返回结构 + 数字键能否读到。"""
     try:
         eu = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
         gw = eu.get_game_world()
         if not gw:
             return
-        caps = list(unreal.GameplayStatics.get_all_actors_with_tag(gw, "ow_cap"))
-        if not caps:
+        pc = unreal.GameplayStatics.get_player_controller(gw, 0)
+        pawn = unreal.GameplayStatics.get_player_pawn(gw, 0)
+        if not pawn:
             return
-        comp = caps[0].capture_component2d
-        rt = comp.texture_target
-        if not rt:
-            return
-        comp.capture_scene()
-        s["shots"] += 1
-        name = "pie_%02d.png" % s["shots"]
-        try:
-            unreal.RenderingLibrary.export_render_target(gw, rt, r"D:\_workspace\_scratch", name)
-        except Exception:
-            rt.export_to_disk(r"D:\_workspace\_scratch\\" + name)
-        log("抓帧 " + name)
+        loc = pawn.get_actor_location()
+        hit = unreal.SystemLibrary.line_trace_single(
+            gw, loc + unreal.Vector(0, 0, 400), loc - unreal.Vector(0, 0, 1600),
+            unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [pawn],
+            unreal.DrawDebugTrace.NONE, True)
+        log("DIAG hit=%r" % (hit,))
+        if hit:
+            try:
+                d = hit.to_dict()
+                log("DIAG dict keys: " + ", ".join(sorted(d.keys())))
+                for k in ("location", "impact_point", "actor", "bone_name", "distance"):
+                    log("DIAG dict[%s]=%r" % (k, d.get(k)))
+            except Exception as e:
+                log("DIAG to_dict 失败: %r" % (e,))
+            for name in ("location", "impact_point", "actor", "hit_actor", "bone_name"):
+                try:
+                    log("DIAG attr %s = %r" % (name, getattr(hit, name)))
+                except Exception as e:
+                    log("DIAG attr %s 不可用: %r" % (name, e))
+        for kn in ("One", "Two", "Three", "R", "LeftMouseButton"):
+            try:
+                k = unreal.Key()
+                k.set_editor_property("key_name", kn)
+                log("DIAG key %s -> is_down=%s" % (kn, pc.is_input_key_down(k) if pc else "no pc"))
+            except Exception as e:
+                log("DIAG key %s 构造/读取失败: %r" % (kn, e))
     except Exception as e:
-        log("抓帧失败: %r" % (e,))
+        log("DIAG 异常: %r" % (e,))
 
 
 def begin_play():
@@ -104,6 +158,30 @@ def end_play():
                 return
             except Exception as e:
                 log("%s 失败: %r" % (name, e))
+
+
+def game_call(name, *a):
+    try:
+        import ow_game
+        f = getattr(ow_game._game, name, None)
+        if f is None:
+            log("调用 %s 不存在" % name)
+            return
+        f(*a)
+        log("调用 %s(%s) 成功" % (name, ",".join(str(x) for x in a)))
+    except Exception as e:
+        log("调用 %s 失败: %r" % (name, e))
+
+
+def report_state():
+    try:
+        import ow_game
+        g = ow_game._game
+        log("STATE 枪=%s 弹药=%s 备用=%s hp=%.0f 击杀=%d 射击=%d 命中=%d 存活=%d 区域=%s" % (
+            g.weapons.cfg["name"], g.weapons.ammo, g.weapons.reserve, g.hp,
+            g.kills, g.shots, g.hits, sum(1 for z in g.zombies if z["alive"]), g.zone_name))
+    except Exception as e:
+        log("STATE 读取失败: %r" % (e,))
 
 
 def tick(dt):
@@ -137,12 +215,27 @@ def tick(dt):
                 s["phase"] = "done"
                 s["t0"] = now
     elif s["phase"] == "play":
+        if not s.get("diag"):
+            s["diag"] = True
+            diagnose_once()
+            try:
+                import ow_game
+                log("键盘直读=%s" % ow_game._game.kb.ok)
+            except Exception as e:
+                log("键盘检查失败: %r" % (e,))
+        for t, idx in ((6.0, 1), (12.0, 2), (18.0, 0)):
+            key = "sw_%d" % idx
+            if el > t and not s.get(key):
+                s[key] = True
+                game_call("switch_to", idx)
+                report_state()
         s["cap_t"] += dt
         if s["cap_t"] > 3.0:
             s["cap_t"] = 0.0
             do_capture()
-        if el > 25.0:
+        if el > 30.0:
             log("自测结束")
+            report_state()
             end_play()
             s["phase"] = "done"
             s["t0"] = now
