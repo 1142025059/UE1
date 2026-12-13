@@ -835,6 +835,8 @@ class Game(object):
 
     # ---------- 敌人 ----------
     def update_zombies(self, dt, player_loc):
+        # 同屏最多 3 只同时进攻，避免被围死后毫无操作空间
+        attackers = sum(1 for z in self.zombies if z["alive"] and z["state"] == "attack")
         for z in self.zombies:
             if not z["alive"]:
                 if z["dying"] > 0:
@@ -888,9 +890,10 @@ class Game(object):
                 continue
 
             if dist <= ZOMBIE_ATTACK_RANGE:
-                if z["cd"] <= 0:
+                if z["cd"] <= 0 and attackers < 3:
                     z["cd"] = ZOMBIE_ATTACK_CD
                     z["state"] = "attack"
+                    attackers += 1
                     z["st_t"] = 0.0
                     z["did_hit"] = False
                     z["anim"] = ""
