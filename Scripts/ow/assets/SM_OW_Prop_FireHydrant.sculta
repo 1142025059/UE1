@@ -1,0 +1,25 @@
+# SM_OW_Prop_FireHydrant —— 消防栓（街道地标，也是"绊脚"的碰撞物）
+# 归属：@A 世界层道具 ｜ 单位：米
+# 规格：高 0.52 m ｜ 筒身 Ø140 mm ｜ 两侧出水口 Ø76 mm
+#
+# 建模思路：圆柱 + 球顶 + 两侧横管 + 底座法兰，全是旋转体，
+# 用 cyl/sphere/torus 拼，注意每个接缝的 z 要对齐（差 1 mm 就露缝）。
+
+units("m")
+
+base   = cyl(0.115, 0.060, at=(0,0,0.030)) | bevel(top_rim, 0.008)
+body   = cyl(0.070, 0.420, at=(0,0,0.210)) | bevel(top_rim, 0.010)
+dome   = sphere(0.070, at=(0, 0, 0.420))
+cap    = cyl(0.048, 0.044, at=(0,0,0.478)) | bevel(top_rim, 0.006)
+
+# 两侧出水口：圆柱绕 Y 转 90° 摆成水平，从筒身表面伸出
+# 注意：rot() 是绕世界原点转的，必须先 rot 再 move —— 用 at= 再 rot 会把件甩飞
+nozzleL = cyl(0.038, 0.100) | rot(0,90,0) | move(0.098, 0, 0.310)
+nozzleR = cyl(0.038, 0.100) | rot(0,90,0) | move(-0.098, 0, 0.310)
+ringL   = torus(0.040, 0.008) | rot(0,90,0) | move(0.148, 0, 0.310)
+ringR   = torus(0.040, 0.008) | rot(0,90,0) | move(-0.148, 0, 0.310)
+
+hydrant = base | add(body) | add(dome) | add(cap)
+hydrant = hydrant | add(nozzleL) | add(nozzleR) | add(ringL) | add(ringR)
+hydrant = hydrant | smooth(angle=40) | unwrap(angle=45, margin=0.01)
+hydrant = hydrant | mat("M_OW_HydrantRed", color=(0.420,0.130,0.110), metallic=0.350, roughness=0.700)

@@ -1,0 +1,21 @@
+# SM_OW_Weapon_SpikedClub —— 钉头棒（自制武器，成本低、耐久差）
+# 归属：@A 世界层道具 ｜ 单位：米
+# 规格：全长 0.87 m ｜ 柄 Ø38 mm ｜ 头部 Ø64 mm ｜ 24 根钉
+#
+# 建模思路：圆柱柄 + 加粗头部 + radial() 环形撒钉 + array() 纵向排三圈。
+# 钉子的朝向靠 rot(0,90,0) 把锥体从 +Z 转到 +X。
+
+units("m")
+
+handle = cyl(0.019, 0.620, at=(0,0,0.310)) | bevel(top_rim, 0.006)
+head   = cyl(0.032, 0.220, at=(0,0,0.730)) | bevel(top_rim, 0.008)
+cap    = sphere(0.032, at=(0, 0, 0.840))
+
+# 单根钉：锥体 Ø19 → 尖，长 70 mm，从头部表面往外伸
+nail = cone(0.0095, 0.0, 0.070) | rot(0,90,0) | move(0.066, 0, 0)
+ring = nail | radial(8, axis=z)
+nails = ring | array(3, step=(0,0,0.066)) | move(0, 0, 0.700)
+
+club = handle | add(head) | add(cap) | add(nails)
+club = club | smooth(angle=40) | unwrap(angle=45, margin=0.01)
+club = club | mat("M_OW_Bloodwood", color=(0.200,0.130,0.100), metallic=0.0, roughness=0.850)

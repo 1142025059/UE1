@@ -1,0 +1,25 @@
+# SM_OW_Container_WoodCrate —— 补给木箱（可搜刮容器，最基础的一种）
+# 归属：@A 世界层道具 ｜ 单位：米
+# 规格：0.60 × 0.46 × 0.44 m ｜ 角柱 + 横板条 + 顶盖
+#
+# 建模思路：主体 + 四角立柱（array 两向）+ 侧面横板（三档）。
+# 板条略微凸出 5 mm，靠光影产生"木板缝"的错觉，不做法线细节。
+
+units("m")
+
+body = box(0.600, 0.460, 0.440, at=(0,0,0.220)) | bevel(all, 0.005)
+
+# 四角立柱：先横向排两根，再纵向排两份
+postX = box(0.048, 0.048, 0.452, at=(-0.278, -0.208, 0.226)) | array(2, step=(0.556,0,0))
+posts = postX | array(2, step=(0, 0.416, 0))
+
+# 长边横板：三档，凸出 5 mm
+plankF = box(0.610, 0.010, 0.110, at=(0, 0.234, 0.082)) | array(3, step=(0,0,0.138))
+plankB = box(0.610, 0.010, 0.110, at=(0, -0.234, 0.082)) | array(3, step=(0,0,0.138))
+
+# 顶盖边框
+lidT = box(0.620, 0.470, 0.018, at=(0,0,0.449)) | bevel(all, 0.004)
+
+crate = body | add(posts) | add(plankF) | add(plankB) | add(lidT)
+crate = crate | smooth(angle=30) | unwrap(angle=45, margin=0.01)
+crate = crate | mat("M_Preview_Art", color=(0.68,0.51,0.32), metallic=0.22, roughness=0.55)

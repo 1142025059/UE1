@@ -1,0 +1,338 @@
+{
+  "SM_OW_Arch_WallWindow": {
+    "verts": 294,
+    "tris": 236,
+    "size": [
+      3.02,
+      3.3,
+      0.28
+    ],
+    "min": [
+      -1.51,
+      -0.0,
+      -0.14
+    ],
+    "max": [
+      1.51,
+      3.3,
+      0.14
+    ],
+    "glb_kb": 11.7,
+    "materials": [
+      "M_OW_BrickWall"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Barricade_Spike": {
+    "verts": 1316,
+    "tris": 858,
+    "size": [
+      2.4,
+      1.399,
+      0.919
+    ],
+    "min": [
+      -1.2,
+      0.001,
+      -0.459
+    ],
+    "max": [
+      1.2,
+      1.4,
+      0.459
+    ],
+    "glb_kb": 47.3,
+    "materials": [
+      "M_OW_RustedIron"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Container_AmmoBox": {
+    "verts": 380,
+    "tris": 204,
+    "size": [
+      0.436,
+      0.277,
+      0.29
+    ],
+    "min": [
+      -0.218,
+      0.0,
+      -0.145
+    ],
+    "max": [
+      0.218,
+      0.277,
+      0.145
+    ],
+    "glb_kb": 14.2,
+    "materials": [
+      "M_OW_ArmyOlive"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Container_WoodCrate": {
+    "verts": 728,
+    "tris": 476,
+    "size": [
+      0.62,
+      0.458,
+      0.478
+    ],
+    "min": [
+      -0.31,
+      -0.0,
+      -0.239
+    ],
+    "max": [
+      0.31,
+      0.458,
+      0.239
+    ],
+    "glb_kb": 26.7,
+    "materials": [
+      "M_OW_PinePlank"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Defense_Sandbag": {
+    "verts": 1176,
+    "tris": 684,
+    "size": [
+      2.38,
+      0.346,
+      0.28
+    ],
+    "min": [
+      -1.19,
+      0.0,
+      -0.14
+    ],
+    "max": [
+      1.19,
+      0.346,
+      0.14
+    ],
+    "glb_kb": 41.9,
+    "materials": [
+      "M_OW_Burlap"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Prop_Container": {
+    "verts": 1296,
+    "tris": 844,
+    "size": [
+      6.092,
+      2.59,
+      2.472
+    ],
+    "min": [
+      -3.03,
+      0.0,
+      -1.236
+    ],
+    "max": [
+      3.062,
+      2.59,
+      1.236
+    ],
+    "glb_kb": 46.6,
+    "materials": [
+      "M_OW_ContainerRust"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Prop_FireHydrant": {
+    "verts": 2726,
+    "tris": 2846,
+    "size": [
+      0.312,
+      0.5,
+      0.23
+    ],
+    "min": [
+      -0.156,
+      0.0,
+      -0.115
+    ],
+    "max": [
+      0.156,
+      0.5,
+      0.115
+    ],
+    "glb_kb": 103.0,
+    "materials": [
+      "M_OW_HydrantRed"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Prop_JerseyBarrier": {
+    "verts": 88,
+    "tris": 52,
+    "size": [
+      0.6,
+      0.81,
+      2.0
+    ],
+    "min": [
+      -0.3,
+      0.001,
+      -1.0
+    ],
+    "max": [
+      0.3,
+      0.811,
+      1.0
+    ],
+    "glb_kb": 4.2,
+    "materials": [
+      "M_OW_Concrete"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Prop_OilDrum": {
+    "verts": 2010,
+    "tris": 2428,
+    "size": [
+      0.606,
+      0.908,
+      0.606
+    ],
+    "min": [
+      -0.303,
+      0.0,
+      -0.303
+    ],
+    "max": [
+      0.303,
+      0.908,
+      0.303
+    ],
+    "glb_kb": 78.2,
+    "materials": [
+      "M_OW_DrumBlue"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Prop_StreetLamp": {
+    "verts": 1020,
+    "tris": 906,
+    "size": [
+      0.98,
+      4.945,
+      0.46
+    ],
+    "min": [
+      -0.19,
+      0.0,
+      -0.23
+    ],
+    "max": [
+      0.79,
+      4.945,
+      0.23
+    ],
+    "glb_kb": 38.3,
+    "materials": [
+      "M_OW_GalvPaint"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Weapon_Crowbar": {
+    "verts": 344,
+    "tris": 256,
+    "size": [
+      0.821,
+      0.237,
+      0.052
+    ],
+    "min": [
+      -0.507,
+      0.011,
+      -0.026
+    ],
+    "max": [
+      0.314,
+      0.248,
+      0.026
+    ],
+    "glb_kb": 13.4,
+    "materials": [
+      "M_OW_PittedSteel"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Weapon_FireAxe": {
+    "verts": 699,
+    "tris": 534,
+    "size": [
+      0.355,
+      0.872,
+      0.036
+    ],
+    "min": [
+      -0.177,
+      0.0,
+      -0.018
+    ],
+    "max": [
+      0.178,
+      0.872,
+      0.018
+    ],
+    "glb_kb": 26.1,
+    "materials": [
+      "M_OW_AxeSteel"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Weapon_PipeSpear": {
+    "verts": 1385,
+    "tris": 1368,
+    "size": [
+      0.04,
+      1.515,
+      0.04
+    ],
+    "min": [
+      -0.02,
+      -0.005,
+      -0.02
+    ],
+    "max": [
+      0.02,
+      1.51,
+      0.02
+    ],
+    "glb_kb": 52.5,
+    "materials": [
+      "M_OW_RustedPipe"
+    ],
+    "meshes": 1
+  },
+  "SM_OW_Weapon_SpikedClub": {
+    "verts": 3815,
+    "tris": 3076,
+    "size": [
+      0.202,
+      0.872,
+      0.202
+    ],
+    "min": [
+      -0.101,
+      0.0,
+      -0.101
+    ],
+    "max": [
+      0.101,
+      0.872,
+      0.101
+    ],
+    "glb_kb": 138.4,
+    "materials": [
+      "M_OW_Bloodwood"
+    ],
+    "meshes": 1
+  }
+}

@@ -1,0 +1,22 @@
+# SM_OW_Prop_JerseyBarrier —— 混凝土隔离墩（路上天然的掩体与路障）
+# 归属：@A 世界层道具 ｜ 单位：米
+# 规格：2.00 m 长 × 0.60 m 底宽 × 0.81 m 高
+#
+# 建模思路：Jersey barrier 的灵魂是那个"防爬梯形截面"，
+# 用 extrude2d() 一次拉出六边形轮廓（底宽 0.6 → 腰 0.28 → 顶 0.2），
+# 然后 rot(90,0,0) 把长度方向摆到 Y 轴。
+
+units("m")
+
+prof = extrude2d([(-0.300,0.000),(0.300,0.000),(0.140,0.280),(0.100,0.810),(-0.100,0.810),(-0.140,0.280)], -1.000, 1.000)
+barrier = prof | rot(90,0,0)
+
+# 顶面的吊装孔：必须开口到顶面（z 超过 0.81），否则布尔差会在内部
+# 留一个封闭空腔 —— --critique 会把它报成 FLOATING_SHELL
+slotA = box(0.150, 0.070, 0.200, at=(0, 0.760, 0.790))
+slotB = box(0.150, 0.070, 0.200, at=(0, -0.760, 0.790))
+barrier = barrier | cut(slotA) | cut(slotB)
+
+barrier = barrier | move(0, 0, 0.001)
+barrier = barrier | smooth(angle=25) | unwrap(angle=45, margin=0.01)
+barrier = barrier | mat("M_OW_Concrete", color=(0.480,0.470,0.450), metallic=0.0, roughness=0.920)

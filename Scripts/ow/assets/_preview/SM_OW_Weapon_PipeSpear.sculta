@@ -1,0 +1,18 @@
+# SM_OW_Weapon_PipeSpear —— 钢管长矛（自制，可远可近）
+# 归属：@A 世界层道具 ｜ 单位：米
+# 规格：全长 1.51 m ｜ 杆 Ø32 mm ｜ 刃长 170 mm
+#
+# 建模思路：杆 + 铁箍 + 锥刃 + 缠布握把。四段拼接，
+# 每段正好落在下一段的起始高度上，不留缝。
+
+units("m")
+
+shaft   = cyl(0.016, 1.300, at=(0,0,0.650)) | bevel(top_rim, 0.003) | bevel(bottom_rim, 0.003)
+ferrule = cyl(0.020, 0.055, at=(0,0,1.312)) | bevel(all, 0.003)
+tip     = cone(0.019, 0.0, 0.170, at=(0,0,1.425))
+grip    = cyl(0.0185, 0.220, at=(0,0,0.340)) | bevel(all, 0.004)
+butt    = cyl(0.017, 0.020, at=(0,0,0.005))
+
+spear = shaft | add(ferrule) | add(tip) | add(grip) | add(butt)
+spear = spear | smooth(angle=40) | unwrap(angle=45, margin=0.01)
+spear = spear | mat("M_Preview_Art", color=(0.62,0.48,0.36), metallic=0.22, roughness=0.55)

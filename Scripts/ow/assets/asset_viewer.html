@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>ASHFALL · 资材质检台</title>
+<style>
+  :root{
+    --bg0:#0d0c0b; --bg1:#1a1815; --line:#2e2a26;
+    --ink:#e8e2d8; --dim:#9a9086; --acc:#d9822b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;color:var(--ink);
+    background:radial-gradient(ellipse 130% 100% at 46% 40%,#191612 0%,#100e0c 40%,#070606 100%);
+    font:13px/1.5 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden}
+  #stage{position:fixed;inset:0}
+  canvas{display:block}
+  /* 暗角 */
+  #vig{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse at 50% 45%,transparent 40%,rgba(0,0,0,.55) 100%)}
+  header{position:fixed;top:0;left:0;padding:18px 22px;pointer-events:none}
+  h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+  h1 b{color:var(--acc)}
+  .sub{margin-top:3px;color:var(--dim);font-size:11px;letter-spacing:.04em}
+  /* 右侧面板 */
+  #panel{position:fixed;top:0;right:0;width:250px;height:100%;padding:18px 18px 90px;
+    display:flex;flex-direction:column;gap:14px;
+    background:linear-gradient(90deg,rgba(13,12,11,0),rgba(13,12,11,.92) 22%);
+    backdrop-filter:blur(2px);overflow-y:auto}
+  .lbl{font-size:10px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
+  .val{float:right;color:var(--acc);font-variant-numeric:tabular-nums}
+  input[type=range]{-webkit-appearance:none;width:100%;height:3px;margin:10px 0 4px;
+    background:var(--line);border-radius:2px;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;
+    border-radius:50%;background:var(--acc);cursor:pointer;box-shadow:0 0 0 3px rgba(217,130,43,.18)}
+  .row{display:flex;gap:8px}
+  .btn{flex:1;padding:7px 0;text-align:center;border:1px solid var(--line);border-radius:4px;
+    color:var(--dim);cursor:pointer;font-size:11px;letter-spacing:.06em;user-select:none;transition:.16s}
+  .btn:hover{border-color:#4a423a;color:var(--ink)}
+  .btn.on{border-color:var(--acc);color:var(--acc);background:rgba(217,130,43,.09)}
+  #meta{border-top:1px solid var(--line);padding-top:12px;color:var(--dim);font-size:11px;line-height:1.9}
+  #meta b{color:var(--ink);font-weight:500}
+  /* 底部资产条 */
+  #dock{position:fixed;left:0;right:250px;bottom:0;padding:14px 20px 16px;
+    display:flex;gap:7px;overflow-x:auto;scrollbar-width:thin;
+    background:linear-gradient(0deg,rgba(13,12,11,.96),rgba(13,12,11,0))}
+  #dock::-webkit-scrollbar{height:4px}
+  #dock::-webkit-scrollbar-thumb{background:var(--line);border-radius:2px}
+  .chip{flex:0 0 auto;padding:6px 11px;border:1px solid var(--line);border-radius:3px;
+    color:var(--dim);font-size:11px;white-space:nowrap;cursor:pointer;transition:.16s;background:#141210}
+  .chip:hover{color:var(--ink);border-color:#4a423a}
+  .chip.on{background:var(--acc);border-color:var(--acc);color:#160f07;font-weight:600}
+  .chip small{opacity:.55;margin-left:5px;font-size:9px}
+  /* loading */
+  #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;gap:10px;background:var(--bg0);z-index:9;transition:opacity .5s}
+  #load.gone{opacity:0;pointer-events:none}
+  #load.done{display:none}
+  #bar{width:180px;height:2px;background:var(--line);overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+
+  /* 出图模式：只留画面 */
+  body.clean header, body.clean #panel, body.clean #dock,
+  body.clean #vig, body.clean #load{display:none !important}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="vig"></div>
+
+<header>
+  <h1>ASHFALL <b>/</b> 资源质检台</h1>
+  <div class="sub">拖动旋转 · 滚轮缩放 · 空格自动旋转</div>
+</header>
+
+<aside id="panel">
+  <div>
+    <span class="lbl">做旧强度</span><span class="val" id="gv">100%</span>
+    <input id="grime" type="range" min="0" max="100" value="100">
+  </div>
+  <div>
+    <span class="lbl">环境光</span><span class="val" id="ev">1.00</span>
+    <input id="env" type="range" min="0" max="200" value="100">
+  </div>
+  <div class="row">
+    <div class="btn on" id="bRot">自动旋转</div>
+    <div class="btn" id="bFlat">纯色对比</div>
+  </div>
+  <div id="meta">正在加载…</div>
+</aside>
+
+<div id="dock"></div>
+
+<div id="load"><div style="letter-spacing:.2em;font-size:11px;color:#9a9086">LOADING ASSETS</div><div id="bar"><i></i></div></div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
+
+const ASSETS = [
+  ['SM_OW_Weapon_Crowbar',      '撬棍',        '武器'],
+  ['SM_OW_Weapon_FireAxe',      '消防斧',      '武器'],
+  ['SM_OW_Weapon_PipeSpear',    '钢管长矛',    '武器'],
+  ['SM_OW_Weapon_SpikedClub',   '钉头棒',      '武器'],
+  ['SM_OW_Barricade_Spike',     '尖刺路障',    '工事'],
+  ['SM_OW_Defense_Sandbag',     '沙袋墙',      '工事'],
+  ['SM_OW_Prop_JerseyBarrier',  '混凝土隔离墩', '工事'],
+  ['SM_OW_Container_WoodCrate', '补给木箱',    '容器'],
+  ['SM_OW_Container_AmmoBox',   '弹药箱',      '容器'],
+  ['SM_OW_Prop_OilDrum',        '200L 油桶',   '容器'],
+  ['SM_OW_Arch_WallWindow',     '模块化墙件',  '建筑'],
+  ['SM_OW_Prop_Container',      '40ft 集装箱', '建筑'],
+  ['SM_OW_Prop_StreetLamp',     '路灯',        '建筑'],
+  ['SM_OW_Prop_FireHydrant',    '消防栓',      '场景'],
+];
+
+/* ============ 渲染器 ============ */
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearAlpha(0);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.38;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, innerWidth/innerHeight, 0.02, 400);
+
+/* ============ 末日黄昏环境贴图（程序化，无需外部 HDR） ============ */
+function buildEnv(){
+  const s = new THREE.Scene();
+  const geo = new THREE.SphereGeometry(60, 48, 24);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `
+      varying vec3 vP;
+      void main(){
+        vec3 d = normalize(vP);
+        float h = clamp(d.y*0.5+0.5, 0.0, 1.0);
+        // 灰黄天顶 -> 暖橙地平线（沙尘悬浮感）
+        vec3 zenith  = vec3(0.190, 0.235, 0.320);
+        vec3 mid     = vec3(0.330, 0.330, 0.330);
+        vec3 horizon = vec3(0.980, 0.640, 0.360);
+        vec3 c = mix(horizon, mid, smoothstep(0.44, 0.58, h));
+        c = mix(c, zenith, smoothstep(0.52, 0.82, h));
+        // 低角度太阳
+        vec3 sunDir = normalize(vec3(-0.55, 0.24, 0.80));
+        float sd = max(dot(d, sunDir), 0.0);
+        c += vec3(1.00, 0.72, 0.42) * pow(sd, 6.0) * 0.55;   // 大范围散射
+        c += vec3(2.20, 1.65, 1.05) * pow(sd, 320.0) * 5.5;  // 日盘
+        // 地面半球（暗、低反射）
+        c = mix(vec3(0.045, 0.041, 0.035), c, smoothstep(-0.06, 0.03, d.y));
+        gl_FragColor = vec4(c, 1.0);
+      }`
+  });
+  s.add(new THREE.Mesh(geo, mat));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const rt = pmrem.fromScene(s, 0.03);
+  pmrem.dispose();
+  geo.dispose(); mat.dispose();
+  return rt.texture;
+}
+scene.environment = buildEnv();
+scene.environmentIntensity = 1.30;
+scene.fog = new THREE.Fog(0x0e0f12, 26, 70);
+
+/* ============ 灯光 ============ */
+const sun = new THREE.DirectionalLight(0xffeedd, 3.8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.010;
+scene.add(sun, sun.target);
+
+const fill = new THREE.DirectionalLight(0x93a9cf, 0.55);
+fill.position.set(5, 3.2, -6);
+scene.add(fill);
+
+// 轮廓光：从背后打，勾出物体边缘（电影感的主要来源）
+const rim = new THREE.DirectionalLight(0xffa24a, 2.6);
+rim.position.set(4, 2, -5);
+scene.add(rim);
+
+// 机位补光：跟着相机，保证朝镜头那面永远有信息（弱，不抢主光）
+const head = new THREE.DirectionalLight(0xdfe8f5, 0.95);
+scene.add(head);
+
+// 极弱的地面反弹，避免死黑
+const bounce = new THREE.HemisphereLight(0x4a4038, 0x141210, 0.28);
+scene.add(bounce);
+
+/* ============ 地面：径向渐隐的坞台，不是一整片地板 ============ */
+function makeGroundAlpha(){
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 6, 128, 128, 128);
+  g.addColorStop(0.00, 'rgba(255,255,255,1)');
+  g.addColorStop(0.22, 'rgba(255,255,255,0.86)');
+  g.addColorStop(0.48, 'rgba(255,255,255,0.28)');
+  g.addColorStop(0.70, 'rgba(255,255,255,0.05)');
+  g.addColorStop(1.00, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}
+function makeGroundColor(){
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#31343a'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 14000; i++){
+    const v = 14 + Math.random() * 60;
+    x.fillStyle = `rgba(${v|0},${(v*1.02)|0},${(v*1.12)|0},${(Math.random()*0.55).toFixed(2)})`;
+    const r = Math.random() * 2.4;
+    x.fillRect(Math.random()*256, Math.random()*256, r, r);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 3);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const groundMat = new THREE.MeshStandardMaterial({
+  color: 0x8f98a4, map: makeGroundColor(), alphaMap: makeGroundAlpha(),
+  roughness: 0.96, metalness: 0.0, transparent: true, depthWrite: false
+});
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1,1), groundMat);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+ground.renderOrder = 1;
+scene.add(ground);
+
+/* ============ 程序化做旧 shader ============ */
+const NOISE_GLSL = `
+float hash31(vec3 p){
+  p = fract(p * 0.1031);
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+float vnoise(vec3 x){
+  vec3 i = floor(x); vec3 f = fract(x);
+  f = f*f*(3.0-2.0*f);
+  return mix(
+    mix(mix(hash31(i+vec3(0,0,0)), hash31(i+vec3(1,0,0)), f.x),
+        mix(hash31(i+vec3(0,1,0)), hash31(i+vec3(1,1,0)), f.x), f.y),
+    mix(mix(hash31(i+vec3(0,0,1)), hash31(i+vec3(1,0,1)), f.x),
+        mix(hash31(i+vec3(0,1,1)), hash31(i+vec3(1,1,1)), f.x), f.y), f.z);
+}
+float fbm3(vec3 p){
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 4; i++){ s += a * vnoise(p); p *= 2.07; a *= 0.5; }
+  return s / 0.9375;
+}
+`;
+
+function makeGrimy(baseMat, noiseScale, objHeight, stretch){
+  const m = baseMat.clone();
+  m.userData.u = {
+    uNoiseScale: { value: noiseScale },
+    uRelH:       { value: Math.max(objHeight, 1e-3) },
+    uGrimeMix:   { value: 1.0 },
+    uBump:       { value: 0.030 / Math.pow(Math.max(objHeight, 0.3), 0.35) },
+    uStretch:    { value: stretch || new THREE.Vector3(1,1,1) },
+  };
+
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, m.userData.u);
+
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vWPos;
+uniform float uNoiseScale;
+uniform float uRelH;
+uniform float uGrimeMix;
+uniform float uBump;
+uniform vec3 uStretch;
+${NOISE_GLSL}`)
+
+      /* --- 底色调：污渍 / 流挂 / 边缘磨损 / 细颗粒 --- */
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 wp = vWPos * uNoiseScale * uStretch;
+  float relY = clamp(vWPos.y / uRelH, 0.0, 1.0);
+
+  float g1 = fbm3(wp * 2.1);        // 大块污渍
+  float g2 = fbm3(wp * 11.0);       // 细颗粒 / 麻面
+  float g3 = fbm3(wp * 26.0);       // 微纹理
+  float streak = fbm3(vec3(wp.x*8.0, wp.y*0.8, wp.z*8.0)); // 竖向流挂
+
+  // 多尺度混合：大形 + 细碎，避免"一团平滑云"
+  float detail = g1 * 0.55 + g2 * 0.30 + g3 * 0.15;
+
+  vec3 orig = diffuseColor.rgb;
+  float isMetal = smoothstep(0.46, 0.82, metalness);
+  vec3 base = orig;
+
+  // 1) 色相不均（幅度克制：形体要靠光影，不靠涂色）
+  base *= 0.90 + 0.22 * detail;
+
+  // 1b) 漆面褪色：去饱和 + 微提亮 —— 风化是"褪"出来的，不是"糊"上去的
+  float lum = dot(base, vec3(0.299, 0.587, 0.114));
+  base = mix(base, vec3(lum) * 1.05, 0.20 * (1.0 - isMetal));
+
+  // 2) 污垢：越靠下越积、沿竖向流挂
+  float lowDirt = smoothstep(0.55, 0.02, relY);
+  float dirt = clamp(g1*0.42 + streak*0.40*(1.0 - relY*0.6) + lowDirt*0.45, 0.0, 1.0);
+  vec3 dirtCol = orig * vec3(0.48, 0.44, 0.38);
+  base = mix(base, dirtCol, dirt * 0.30);
+
+  // 2b) 锈蚀：硬边团块 + 细碎，只对金属生效
+  float rustN = g1 * 0.50 + g2 * 0.36 + g3 * 0.14;
+  float rustM = smoothstep(0.645, 0.735, rustN) * isMetal;
+  vec3 rustCol = vec3(0.215, 0.082, 0.032);
+  base = mix(base, rustCol, rustM * 0.70);
+
+  // 3) 边缘磨损：棱角先磨，露出内层材质
+  float fres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.2);
+  vec3 wearCol = mix(vec3(0.70, 0.67, 0.61), vec3(0.26, 0.24, 0.22), g2);
+  base = mix(base, wearCol, clamp(fres * 0.38 * (0.30 + 0.70*g1), 0.0, 1.0));
+
+  // 4) 细颗粒扰动（铸铁/木纹的breaking）
+  base *= 1.0 - 0.26 * (g2 - 0.5);
+
+  diffuseColor.rgb = mix(orig, base, uGrimeMix);
+}`)
+
+      /* --- 法线扰动：把"光滑塑料"变成"有麻面的实物" --- */
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  vec3 wp = vWPos * uNoiseScale * uStretch;
+  float e = 0.02;
+  float n0 = fbm3(wp * 15.0);
+  float nx = fbm3((wp + vec3(e, 0.0, 0.0)) * 15.0);
+  float ny = fbm3((wp + vec3(0.0, e, 0.0)) * 15.0);
+  float nz = fbm3((wp + vec3(0.0, 0.0, e)) * 15.0);
+  vec3 gw = vec3(nx - n0, ny - n0, nz - n0) / e;
+  vec3 gv = (viewMatrix * vec4(gw, 0.0)).xyz;
+  // 只在稀疏处产生凹坑/麻面，其余保持平整 —— 否则会变成"橘皮"
+  float coarse = fbm3(wp * 4.2);
+  float pit = smoothstep(0.50, 0.86, coarse);
+  normal = normalize(normal - gv * uBump * (0.28 + 1.35 * pit) * uGrimeMix);
+}`)
+
+      /* --- 粗糙度：脏的地方更哑，磨的地方更亮 --- */
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+{
+  vec3 wp = vWPos * uNoiseScale * uStretch;
+  float g = fbm3(wp * 2.1);
+  float fres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.2);
+  float r = clamp(roughnessFactor + 0.32*g - 0.26*fres, 0.045, 1.0);
+  roughnessFactor = mix(roughnessFactor, r, uGrimeMix);
+}`)
+
+      /* --- 金属度微扰 + 粗糙度反差：金属光洁、锈处哑死 --- */
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+{
+  vec3 wp = vWPos * uNoiseScale * uStretch;
+  float g = fbm3(wp * 2.1);
+  float rust = smoothstep(0.50, 0.86, g);      // 只有局部锈死
+  float mm = clamp(metalnessFactor * (0.85 - 0.78*rust), 0.0, 1.0);
+  metalnessFactor = mix(metalnessFactor, mm, uGrimeMix);
+
+  // 锈处拉哑，其余保留原粗糙度（不要一律抛光，否则像上了清漆的塑料）
+  float rm = mix(roughnessFactor * (0.92 + 0.18 * g), 0.97, rust);
+  roughnessFactor = mix(roughnessFactor, rm, uGrimeMix);
+}`);
+  };
+  m.customProgramCacheKey = () => 'grimy_v1';
+  return m;
+}
+
+/* ============ 场景组装 ============ */
+const loader = new GLTFLoader();
+const models = {};
+const groups = {};
+let currentId = null;
+
+const box3 = new THREE.Box3();
+const tmpSize = new THREE.Vector3();
+
+function loadOne(id){
+  return new Promise((res, rej) => {
+    loader.load(`out/${id}.glb`, (gltf) => {
+      const root = gltf.scene;
+      root.visible = false;
+
+      box3.setFromObject(root);
+      box3.getSize(tmpSize);
+      const maxDim = Math.max(tmpSize.x, tmpSize.y, tmpSize.z);
+      const h = Math.max(tmpSize.y, 1e-3);
+      const nScale = 1.0 / Math.pow(Math.max(maxDim, 0.35), 0.72);
+
+      // 噪声沿"最长轴"拉伸 → 木纹 / 金属拉丝的方向感
+      const st = new THREE.Vector3(1, 1, 1);
+      if (tmpSize.x >= tmpSize.y && tmpSize.x >= tmpSize.z)      st.set(0.30, 1, 1);
+      else if (tmpSize.y >= tmpSize.x && tmpSize.y >= tmpSize.z) st.set(1, 0.30, 1);
+      else                                                       st.set(1, 1, 0.30);
+
+      root.traverse(o => {
+        if (!o.isMesh) return;
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.material = makeGrimy(o.material, nScale, h, st);
+        o.material.side = THREE.FrontSide;
+      });
+
+      root.userData.size = tmpSize.clone();
+      models[id] = root;
+      scene.add(root);
+      res(root);
+    }, undefined, rej);
+  });
+}
+
+/* ============ 相机轨道 ============ */
+const camTarget = new THREE.Vector3();
+let theta = 0.82, phi = 1.12, dist = 6, autoRot = true, curRadius = 1;
+const S = { theta, phi, dist };
+
+function applyCam(){
+  camera.position.set(
+    camTarget.x + dist * Math.sin(phi) * Math.cos(theta),
+    camTarget.y + dist * Math.cos(phi),
+    camTarget.z + dist * Math.sin(phi) * Math.sin(theta)
+  );
+  camera.lookAt(camTarget);
+
+  // 轮廓光始终在相机背后偏上，任何角度都能勾边
+  const k = curRadius * 3.4;
+  rim.position.set(
+    camTarget.x - Math.cos(theta) * Math.cos(phi) * k,
+    camTarget.y - Math.cos(phi) * k + curRadius * 1.1,
+    camTarget.z - Math.sin(theta) * Math.cos(phi) * k
+  );
+  rim.target.position.copy(camTarget);
+  rim.target.updateMatrixWorld();
+
+  // 机位补光
+  head.position.copy(camera.position);
+  head.target.position.copy(camTarget);
+  head.target.updateMatrixWorld();
+}
+
+/* ============ 调试与出图参数（必须放在 let 声明之后） ============
+   ?id=SM_OW_xxx   指定初始资产
+   ?rot=0.82       固定机位角度（弧度）
+   ?spin=0         关闭自动旋转
+   ?clean=1        隐藏全部 UI，只留画面（用于出图）
+   ?noground=1 / ?nofog=1  调试 */
+const QS = new URLSearchParams(location.search);
+if (QS.has('noground')) ground.visible = false;
+if (QS.has('nofog')) scene.fog = null;
+if (QS.has('clean')) document.body.classList.add('clean');
+if (QS.has('spin')) autoRot = QS.get('spin') !== '0';
+if (QS.has('rot')) theta = parseFloat(QS.get('rot'));
+if (QS.has('env')) scene.environmentIntensity = parseFloat(QS.get('env'));
+
+let drag = false, px = 0, py = 0;
+renderer.domElement.addEventListener('pointerdown', e => { drag = true; px = e.clientX; py = e.clientY; });
+addEventListener('pointerup', () => drag = false);
+addEventListener('pointermove', e => {
+  if (!drag) return;
+  theta -= (e.clientX - px) * 0.008;
+  phi = THREE.MathUtils.clamp(phi - (e.clientY - py) * 0.008, 0.16, Math.PI * 0.5 - 0.02);
+  px = e.clientX; py = e.clientY;
+});
+renderer.domElement.addEventListener('wheel', e => {
+  e.preventDefault();
+  dist = THREE.MathUtils.clamp(dist * (1 + Math.sign(e.deltaY) * 0.11), 0.3, 90);
+}, { passive:false });
+addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); toggleRot(); } });
+
+/* ============ 选中与取景 ============ */
+function fit(root){
+  box3.setFromObject(root);
+  const size = box3.getSize(new THREE.Vector3());
+  const center = box3.getCenter(new THREE.Vector3());
+  const radius = Math.max(size.length() * 0.5, 0.02);
+
+  camTarget.copy(center);
+  curRadius = radius;
+  dist = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov * 0.5)) * 1.02;
+
+  // 地面贴到物件底面
+  const gy = box3.min.y;
+  ground.position.set(center.x, gy, center.z);
+  const gsz = radius * 5;
+  ground.scale.set(gsz, gsz, 1);
+
+  // 阴影相机包住物件
+  const d = radius * 1.5 + 0.4;
+  const sc = sun.shadow.camera;
+  sc.left = -d; sc.right = d; sc.top = d; sc.bottom = -d;
+  sc.near = 0.05; sc.far = d * 10;
+  sc.updateProjectionMatrix();
+  sun.position.copy(center).add(new THREE.Vector3(d*0.72, d*2.75, d*0.62));
+  sun.target.position.copy(center);
+  sun.target.updateMatrixWorld();
+
+  // 轮廓光跟着物件走：相机反方向偏上
+  rim.target.position.copy(center);
+
+  if (scene.fog) {
+    scene.fog.near = radius * 16;
+    scene.fog.far  = radius * 70;
+  }
+  applyCam();
+}
+
+function select(id){
+  if (!models[id]) return;
+  currentId = id;
+  for (const k in models) models[k].visible = (k === id);
+  fit(models[id]);
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.id === id));
+  renderMeta(id);
+}
+
+function renderMeta(id){
+  const root = models[id];
+  let tris = 0, verts = 0, mats = new Set();
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const g = o.geometry;
+    verts += g.attributes.position.count;
+    tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    mats.add(o.material.name || '—');
+  });
+  const s = root.userData.size;
+  const zh = ASSETS.find(a => a[0] === id);
+  document.getElementById('meta').innerHTML =
+    `<b>${zh[1]}</b> · ${zh[2]}<br>` +
+    `尺寸 <b>${(s.x).toFixed(2)} × ${(s.z).toFixed(2)} × ${(s.y).toFixed(2)}</b> m<br>` +
+    `顶点 <b>${verts}</b> · 三角面 <b>${Math.round(tris)}</b><br>` +
+    `材质 <b>${[...mats].join(', ')}</b>`;
+}
+
+/* ============ 交互控件 ============ */
+const grimeEl = document.getElementById('grime');
+const envEl = document.getElementById('env');
+const bRot = document.getElementById('bRot');
+const bFlat = document.getElementById('bFlat');
+
+let grimeVal = 1.0;
+function setGrime(v){
+  grimeVal = v;
+  document.getElementById('gv').textContent = Math.round(v * 100) + '%';
+  for (const k in models) models[k].traverse(o => {
+    if (o.isMesh && o.material.userData.u) o.material.userData.u.uGrimeMix.value = v;
+  });
+}
+grimeEl.addEventListener('input', () => setGrime(grimeEl.value / 100));
+
+envEl.addEventListener('input', () => {
+  const v = envEl.value / 100 * 2;
+  scene.environmentIntensity = v;
+  document.getElementById('ev').textContent = v.toFixed(2);
+});
+
+function toggleRot(){
+  autoRot = !autoRot;
+  bRot.classList.toggle('on', autoRot);
+}
+bRot.addEventListener('click', toggleRot);
+
+let flatMode = false;
+bFlat.addEventListener('click', () => {
+  flatMode = !flatMode;
+  bFlat.classList.toggle('on', flatMode);
+  setGrime(flatMode ? 0 : 1);
+  grimeEl.value = flatMode ? 0 : 100;
+  grimeEl.disabled = flatMode;
+});
+
+/* ============ 启动 ============ */
+const dock = document.getElementById('dock');
+const bar = document.querySelector('#bar i');
+
+(async () => {
+  let done = 0;
+  for (const [id, cn, grp] of ASSETS){
+    try { await loadOne(id); } catch(e){ console.warn('加载失败', id, e); }
+    done++;
+    bar.style.width = (done / ASSETS.length * 100) + '%';
+
+    const chip = document.createElement('div');
+    chip.className = 'chip';
+    chip.dataset.id = id;
+    chip.innerHTML = `${cn}<small>${grp}</small>`;
+    chip.onclick = () => select(id);
+    dock.appendChild(chip);
+  }
+
+  const want = QS.get('id');
+  select(models[want] ? want : ASSETS[0][0]);
+  const ld = document.getElementById('load');
+  ld.classList.add('gone');
+  setTimeout(() => ld.classList.add('done'), 600);
+
+  // 默认机位：稍微抬一点
+  phi = 1.12;
+  applyCam();
+})();
+
+/* ============ 主循环 ============ */
+let last = performance.now();
+renderer.setAnimationLoop(() => {
+  const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  if (autoRot) { theta += dt * 0.28; applyCam(); }
+  renderer.render(scene, camera);
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# SM_OW_Container_AmmoBox —— 军用弹药箱（高价值容器，多出现在 M09 营房）
+# 归属：@A 世界层道具 ｜ 单位：米
+# 规格：0.42 × 0.26 × 0.27 m ｜ 盖 + 搭扣 + 提手
+#
+# 建模思路：军械箱全是矩形 + 倒角，是 Sculta 最舒服的一类。
+
+units("m")
+
+body   = box(0.420, 0.240, 0.220, at=(0,0,0.110)) | bevel(all, 0.004)
+lid    = box(0.436, 0.256, 0.048, at=(0,0,0.234)) | bevel(all, 0.004)
+claspF = box(0.072, 0.030, 0.058, at=(0, 0.130, 0.202)) | bevel(all, 0.003)
+claspB = box(0.072, 0.030, 0.058, at=(0, -0.130, 0.202)) | bevel(all, 0.003)
+handle = box(0.140, 0.022, 0.022, at=(0, 0, 0.266))
+
+ammo = body | add(lid) | add(claspF) | add(claspB) | add(handle)
+ammo = ammo | smooth(angle=30) | unwrap(angle=45, margin=0.01)
+ammo = ammo | mat("M_OW_ArmyOlive", color=(0.145,0.160,0.115), metallic=0.450, roughness=0.620)

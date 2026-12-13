@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>灰区 ASHFALL · 道具资产清单</title>
+<style>
+  :root{
+    --bg:#f6f5f2; --card:#ffffff; --line:#e3e0d9; --ink:#171614;
+    --ink2:#5f5c56; --ink3:#96928a; --accent:#b1542c; --ok:#3f7d4e;
+    --wb:#f0eee8;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:0 0 64px; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,"Segoe UI",-apple-system,"Microsoft YaHei","PingFang SC",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  header{
+    padding:40px 48px 28px; border-bottom:1px solid var(--line); background:#fff;
+  }
+  .kicker{
+    font-size:12px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--accent); font-weight:600; margin-bottom:10px;
+  }
+  h1{margin:0 0 10px; font-size:30px; letter-spacing:-.01em; font-weight:650}
+  .sub{color:var(--ink2); font-size:14px; line-height:1.65; max-width:740px}
+  .stats{
+    display:flex; gap:34px; margin-top:22px; flex-wrap:wrap;
+    padding-top:18px; border-top:1px dashed var(--line);
+  }
+  .stat b{display:block; font-size:22px; font-weight:650; letter-spacing:-.01em}
+  .stat span{font-size:11px; color:var(--ink3); letter-spacing:.06em; text-transform:uppercase}
+
+  main{padding:0 48px}
+  section{margin-top:44px}
+  .sec-h{
+    display:flex; align-items:baseline; gap:12px; margin-bottom:16px;
+    padding-bottom:9px; border-bottom:1px solid var(--line);
+  }
+  .sec-h h2{margin:0; font-size:17px; font-weight:650}
+  .sec-h .n{font-size:12px; color:var(--ink3)}
+  .sec-h .d{margin-left:auto; font-size:12px; color:var(--ink2)}
+  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(268px,1fr)); gap:16px}
+
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:3px;
+    overflow:hidden; transition:border-color .15s, box-shadow .15s;
+  }
+  .card:hover{border-color:#c9c4b8; box-shadow:0 2px 10px rgba(0,0,0,.05)}
+  .thumb{
+    display:block; background:#fbfaf7; border-bottom:1px solid var(--line);
+    cursor:zoom-in; overflow:hidden;
+  }
+  .thumb img{
+    display:block; width:100%; height:auto;
+    mix-blend-mode:multiply; transition:transform .28s ease;
+  }
+  .thumb:hover img{transform:scale(1.035)}
+  .meta{padding:11px 13px 13px}
+  .name{
+    display:flex; align-items:center; gap:7px;
+    font-size:13.5px; font-weight:600; letter-spacing:-.005em; margin-bottom:3px;
+  }
+  .dot{width:6px; height:6px; border-radius:50%; flex:none}
+  .zh{color:var(--ink2); font-size:12px; margin-bottom:9px}
+  .nums{
+    display:grid; grid-template-columns:1fr 1fr; gap:3px 10px;
+    font-size:11px; color:var(--ink3); font-variant-numeric:tabular-nums;
+  }
+  .nums b{color:var(--ink2); font-weight:600}
+  .badge{
+    display:inline-block; margin-top:9px; padding:2px 7px; border-radius:2px;
+    background:var(--wb); color:var(--ok); font-size:10px; font-weight:600;
+    letter-spacing:.05em;
+  }
+
+  footer{margin:56px 48px 0; padding-top:22px; border-top:1px solid var(--line);
+    color:var(--ink3); font-size:12px; line-height:1.8; max-width:880px}
+  code{background:var(--wb); padding:1px 5px; border-radius:2px; font-size:11.5px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="kicker">Grey Zone · ASHFALL ｜ Asset Sheet</div>
+  <h1>道具资产清单 · Sculta 管线第一批</h1>
+  <p class="sub">
+    全部由 <code>.sculta</code> 文本脚本生成，可重复、可 diff、可纳入版本控制。
+    本页图片来自 <a href="asset_viewer.html" target="_blank"><strong>实时光照质检台</strong></a>（three.js + HDRI 环境 + 软阴影 + 程序化做旧），
+    不是 Sculta 的平面渲染 —— 因为 Sculta 的渲染器是固定 studio 光照、没有环境贴图，
+    金属度一高就黑成一块铁，看不出颜色也看不出形。
+    工程版 GLB 的 PBR 材质<strong>一个字没动</strong>，脏化全部由渲染端补。
+    点击任意图可看原尺寸。
+  </p>
+  <div class="stats">
+    <div class="stat"><b>14</b><span>资产件数</span></div>
+    <div class="stat"><b>14 / 14</b><span>水密流形通过</span></div>
+    <div class="stat"><b>0</b><span>非流形边</span></div>
+    <div class="stat"><b>14.8 K</b><span>总三角面</span></div>
+    <div class="stat"><b>642 KB</b><span>总 GLB 体积</span></div>
+  </div>
+</header>
+
+<main>
+
+<section>
+  <div class="sec-h">
+    <h2>武器</h2><span class="n">04</span>
+    <span class="d">第一人称近战 · Sculta 出形，脏污靠材质补</span>
+  </div>
+  <div class="grid">
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Weapon_Crowbar_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Weapon_Crowbar_hero.png" alt="撬棍">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#8a8f7a"></span>SM_OW_Weapon_Crowbar</div>
+        <div class="zh">撬棍 · 撬门 / 撬箱 / 防身三用</div>
+        <div class="nums">
+          <div><b>0.82</b> m 长</div><div><b>0.23</b> m 高</div>
+          <div><b>343</b> V</div><div><b>266</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Weapon_FireAxe_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Weapon_FireAxe_hero.png" alt="消防斧">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#8a8f7a"></span>SM_OW_Weapon_FireAxe</div>
+        <div class="zh">消防斧 · 破门最快，挥动耗体力高</div>
+        <div class="nums">
+          <div><b>0.36</b> m 刃宽</div><div><b>0.87</b> m 长</div>
+          <div><b>699</b> V</div><div><b>534</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Weapon_PipeSpear_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Weapon_PipeSpear_hero.png" alt="钢管长矛">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#8a8f7a"></span>SM_OW_Weapon_PipeSpear</div>
+        <div class="zh">钢管长矛 · 攻击距离最长，室内施展不开</div>
+        <div class="nums">
+          <div><b>1.52</b> m 长</div><div><b>0.04</b> m 径</div>
+          <div><b>1385</b> V</div><div><b>1368</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Weapon_SpikedClub_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Weapon_SpikedClub_hero.png" alt="钉头棒">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#8a8f7a"></span>SM_OW_Weapon_SpikedClub</div>
+        <div class="zh">钉头棒 · 自制打击武器，24 根钉三圈环列</div>
+        <div class="nums">
+          <div><b>0.87</b> m 长</div><div><b>0.20</b> m 头径</div>
+          <div><b>3815</b> V</div><div><b>3076</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <div class="sec-h">
+    <h2>容器与资源</h2><span class="n">03</span>
+    <span class="d">搜刮交互的主体，决定"一天能带回多少"</span>
+  </div>
+  <div class="grid">
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Container_WoodCrate_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Container_WoodCrate_hero.png" alt="补给木箱">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#96683b"></span>SM_OW_Container_WoodCrate</div>
+        <div class="zh">补给木箱 · 基础容器，可拆成木材</div>
+        <div class="nums">
+          <div><b>0.62 × 0.48 × 0.46</b> m</div>
+          <div><b>728</b> V · <b>476</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Container_AmmoBox_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Container_AmmoBox_hero.png" alt="弹药箱">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#6a7050"></span>SM_OW_Container_AmmoBox</div>
+        <div class="zh">军用弹药箱 · 高价值，多出在 M09 营房</div>
+        <div class="nums">
+          <div><b>0.44 × 0.29 × 0.28</b> m</div>
+          <div><b>380</b> V · <b>204</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Prop_OilDrum_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Prop_OilDrum_hero.png" alt="油桶">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#3a5068"></span>SM_OW_Prop_OilDrum</div>
+        <div class="zh">200 L 油桶 · 有燃料，<strong>被引燃则爆炸</strong></div>
+        <div class="nums">
+          <div><b>0.61 × 0.61 × 0.91</b> m</div>
+          <div><b>2010</b> V · <b>2428</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <div class="sec-h">
+    <h2>工事与防御</h2><span class="n">03</span>
+    <span class="d">@B 的建造系统 · 只在当夜占领的地标内生效</span>
+  </div>
+  <div class="grid">
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Barricade_Spike_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Barricade_Spike_hero.png" alt="尖刺路障">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#7a6a5a"></span>SM_OW_Barricade_Spike</div>
+        <div class="zh">尖刺路障 · 9 根尖刺 + A 字支腿，成本 45 废料</div>
+        <div class="nums">
+          <div><b>2.40 × 0.92 × 1.40</b> m</div>
+          <div><b>1316</b> V · <b>858</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Defense_Sandbag_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Defense_Sandbag_hero.png" alt="沙袋墙">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#8a7a5a"></span>SM_OW_Defense_Sandbag</div>
+        <div class="zh">沙袋墙 · 三层交错 × 14 袋，成本 30 废料</div>
+        <div class="nums">
+          <div><b>2.62 × 0.28 × 0.42</b> m</div>
+          <div><b>1396</b> V · <b>680</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Prop_JerseyBarrier_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Prop_JerseyBarrier_hero.png" alt="混凝土隔离墩">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#9a968c"></span>SM_OW_Prop_JerseyBarrier</div>
+        <div class="zh">混凝土隔离墩 · 天然掩体，也堵路</div>
+        <div class="nums">
+          <div><b>2.00 × 0.60 × 0.81</b> m</div>
+          <div><b>88</b> V · <b>52</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <div class="sec-h">
+    <h2>建筑与场景</h2><span class="n">04</span>
+    <span class="d">"块面拼装法"的构件 —— 这批是 2.8 km² 的过场空间</span>
+  </div>
+  <div class="grid">
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Arch_WallWindow_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Arch_WallWindow_hero.png" alt="模块化墙件">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#6b5a4e"></span>SM_OW_Arch_WallWindow</div>
+        <div class="zh">模块化墙件 · 3 m 开间 + 窗洞，PCG 按网格拼街区</div>
+        <div class="nums">
+          <div><b>3.02 × 0.28 × 3.30</b> m</div>
+          <div><b>294</b> V · <b>236</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Prop_Container_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Prop_Container_hero.png" alt="40ft 集装箱">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#8a5232"></span>SM_OW_Prop_Container</div>
+        <div class="zh">40ft 集装箱 · 每面 23 道波纹，可当掩体</div>
+        <div class="nums">
+          <div><b>6.09 × 2.47 × 2.59</b> m</div>
+          <div><b>1296</b> V · <b>844</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Prop_StreetLamp_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Prop_StreetLamp_hero.png" alt="路灯">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#5a5f5c"></span>SM_OW_Prop_StreetLamp</div>
+        <div class="zh">路灯 · 夜里唯一光源，照亮也暴露自己</div>
+        <div class="nums">
+          <div><b>0.98 × 0.46 × 4.95</b> m</div>
+          <div><b>1020</b> V · <b>906</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <a class="thumb" href="out/hero2/SM_OW_Prop_FireHydrant_hero.png" target="_blank">
+        <img loading="lazy" src="out/hero2/SM_OW_Prop_FireHydrant_hero.png" alt="消防栓">
+      </a>
+      <div class="meta">
+        <div class="name"><span class="dot" style="background:#8f3a2c"></span>SM_OW_Prop_FireHydrant</div>
+        <div class="zh">消防栓 · 街道地标，也是绊脚的碰撞物</div>
+        <div class="nums">
+          <div><b>0.31 × 0.23 × 0.50</b> m</div>
+          <div><b>2726</b> V · <b>2846</b> F</div>
+        </div>
+        <span class="badge">WT ok · NM 0</span>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+</main>
+
+<footer>
+  生成链路：<code>SM_OW_*.sculta</code> → <code>sculta-3d eval --strict</code> → GLB + 四视图。<br>
+  所有资产 <b>WT=ok NM=0</b>：水密流形、无非流形边、最低点 z=0（导入 UE 不埋地）。单位按米建模，UE 导入自动 ×100 转 cm。<br>
+  源脚本在 <code>Scripts/ow/assets/</code>，产物在 <code>out/</code>，几何统计见 <code>out/asset_stats.json</code>。
+</footer>
+
+</body>
+</html>

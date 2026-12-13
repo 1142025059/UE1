@@ -22,6 +22,11 @@
 | A11 | P2~P4 关卡：I03/B00 → H01/W05 → F07/M09 | TODO | |
 | A12 | 世界坐标表 + 锚点生成器 | DONE | `Scripts/ow/ow_world_layout.py` → `OW_WorldLayout.csv`（35 行真实坐标）；`Scripts/ow/ow_worldgen.py` **已在工程副本实测**：生成 `L_OW_World.umap` + 43 Actor（8 区中心 / 27 地标 / 8 区域边界盒），Tag 全对 |
 | A13 | 把 A12 落到真工程 | DONE | 06:48 已落地：`Content/OpenWorld/Maps/L_OW_World.umap` + 43 Actor（8/27/8，OTHER=0）。踩坑：真工程 DDC 被占会 Fatal，须加 `-DDC-ForceMemoryCache` |
+| A14 | Sculta 道具资产第一批（14 件） | DONE | 07:00–07:20：4 武器 + 3 容器 + 3 工事 + 4 建筑场景。全部 `WT=ok NM=0`。源在 `Scripts/ow/assets/*.sculta` |
+| A15 | **实时光照质检台** `asset_viewer.html` | DONE | 07:30–08:05：three.js + 程序化 HDRI + 三点布光 + 软阴影 + 程序化做旧（色相/褪色/污垢/锈蚀/法线扰动/方向性纹理）。补上了 Sculta 渲染器缺的环境贴图，14 件全部重出产品图 `out/hero2/` |
+| A15b | 沙袋墙几何返工（v3） | DONE | 袋子倒角改 `segs=3, r=0.048`，层高压到 0.098（压接≈圆角半径），横向 step 0.470 挤压 —— 修掉"三层饼干悬空"。**布料褶皱它是做不了的，这是能力边界** |
+| A15 | 6 个街区块白模用 Sculta 出（替代手搭） | TODO | 接 A6；`SM_OW_Arch_WallWindow` 已是模块化基础件 |
+| A16 | 地标外壳（27 个）批量出 GLB | TODO | 先在 P1 的 9 个地标上验证 |
 
 ## B · 战斗层（协作者）
 

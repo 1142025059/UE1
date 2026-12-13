@@ -1,0 +1,19 @@
+# SM_OW_Prop_StreetLamp —— 路灯（夜里唯一的光源参考，也是"暴露自己"的代价）
+# 归属：@A 世界层道具 ｜ 单位：米
+# 规格：杆高 4.34 m ｜ 臂长 0.56 m ｜ 灯头 0.40 × 0.26 m
+#
+# 建模思路：竖直杆 + arc_tube() 画 1/4 圆弧臂 + 灯头。
+# 弧的圆心放在 (0,0,4.90)、半径 0.56、从 -90° 扫到 0°，
+# 天然从竖直过渡到水平，不用手工摆角度。
+
+units("m")
+
+foot  = cyl(0.190, 0.090, at=(0,0,0.045)) | bevel(top_rim, 0.008)
+pole  = cyl(0.058, 4.340, at=(0,0,2.170))
+arm   = arc_tube(center=(0,0,4.900), rx=0.560, rz=0.560, start=-90, end=0, r=0.045)
+head  = box(0.400, 0.260, 0.090, at=(0.560, 0, 4.900)) | bevel(all, 0.010)
+shade = cone(0.230, 0.130, 0.110) | rot(180,0,0) | move(0.560, 0, 4.792)
+
+lamp = foot | add(pole) | add(arm) | add(head) | add(shade)
+lamp = lamp | smooth(angle=35) | unwrap(angle=45, margin=0.01)
+lamp = lamp | mat("M_OW_GalvPaint", color=(0.230,0.240,0.245), metallic=0.400, roughness=0.700)

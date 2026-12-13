@@ -1,0 +1,24 @@
+# SM_OW_Arch_WallWindow —— 模块化墙件（3 m 开间 + 窗洞）
+# 归属：@A 世界层道具 ｜ 单位：米
+# 规格：3.00 × 0.24 × 3.30 m ｜ 窗洞 1.20 × 1.10 m，窗台高 1.40 m
+#
+# 这是"块面拼装法"的核心件：一个 3 m 开间，PCG 按网格拼出整片街区。
+# 窗洞用布尔差切穿，切完仍然是水密流形（贯穿孔不破坏封闭拓扑）。
+
+units("m")
+
+wall = box(3.000, 0.240, 3.300, at=(0, 0, 1.650))
+wall = wall | cut(box(1.200, 0.400, 1.100, at=(0, 0, 1.950)))
+
+# 窗框：上下两条 + 左右两根，略凸出墙面 15 mm
+frameT = box(1.300, 0.270, 0.060, at=(0, 0, 2.500))
+frameB = box(1.300, 0.270, 0.060, at=(0, 0, 1.400))
+frameL = box(0.060, 0.270, 1.240, at=(-0.650, 0, 1.950))
+frameR = box(0.060, 0.270, 1.240, at=(0.650, 0, 1.950))
+
+# 墙体底部泛水台
+plinth = box(3.020, 0.280, 0.090, at=(0, 0, 0.045))
+
+piece = wall | add(frameT) | add(frameB) | add(frameL) | add(frameR) | add(plinth)
+piece = piece | smooth(angle=30) | unwrap(angle=45, margin=0.01)
+piece = piece | mat("M_Preview_Art", color=(0.66,0.54,0.45), metallic=0.22, roughness=0.55)

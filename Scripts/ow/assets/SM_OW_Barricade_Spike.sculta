@@ -1,0 +1,33 @@
+# SM_OW_Barricade_Spike —— 尖刺路障（@B 的 4 种防御物之一，成本 45 废料）
+# 归属：@A 世界层道具美术 ｜ 单位：米（UE 导入 GLB 自动 ×100 转 cm）
+# 规格：2.40 m 宽 × 0.88 m 深 × 1.42 m 高（含刺）｜ 371 V / 718 F ｜ WT=ok NM=0
+#
+# 支腿是 A 字架：顶端对齐横梁中心线（y=0），底端向外撇 0.414 m。
+# 几何关系：倾角 25° → sin25=0.4226；半长 0.49，故 yc = 0.49×sin25 = 0.207
+#
+# 生成命令（工程根目录）：
+#   npx -y sculta-3d eval --strict --unit m --out SM_OW_Barricade_Spike.glb --render preview.png Scripts/ow/assets/SM_OW_Barricade_Spike.sculta
+
+units("m")
+
+beam = box(2.40, 0.14, 0.22, at=(0, 0, 0.94)) | bevel(all, 0.010)
+
+# A 字支腿：前两后两，顶端收在横梁中线，底端外撇
+# zc=0.466 让底端正好落在 z=0，不埋地
+legA = box(0.10, 0.10, 0.98, at=(-1.06, 0.207, 0.466), rot=(25, 0, 0))
+legB = box(0.10, 0.10, 0.98, at=(-1.06, -0.207, 0.466), rot=(-25, 0, 0))
+legC = box(0.10, 0.10, 0.98, at=(1.06, 0.207, 0.466), rot=(25, 0, 0))
+legD = box(0.10, 0.10, 0.98, at=(1.06, -0.207, 0.466), rot=(-25, 0, 0))
+
+# 前后两根下横档：必须贴在腿上（z=0.24 处腿已撇到 y≈±0.31），
+# 放 y=0 会悬空 —— 这是 --critique 报 FLOATING_SHELL 的原因
+railF = box(2.30, 0.06, 0.06, at=(0, 0.311, 0.240))
+railB = box(2.30, 0.06, 0.06, at=(0, -0.311, 0.240))
+
+# 9 根尖刺，间距 0.24 m，尖端朝上
+spikes = cone(0.030, 0.0, 0.36, at=(-0.96, 0, 1.22)) | array(9, step=(0.240, 0, 0))
+
+barricade = beam | add(legA) | add(legB) | add(legC) | add(legD)
+barricade = barricade | add(railF) | add(railB) | add(spikes)
+barricade = barricade | smooth(angle=40) | unwrap(angle=45, margin=0.01)
+barricade = barricade | mat("M_OW_RustedIron", color=(0.32, 0.26, 0.22), metallic=0.8, roughness=0.65)
