@@ -14,6 +14,7 @@ import time
 import random
 
 TAG_ZOMBIE = "ow_zombie"
+TAG_ZOMBIE_PART = "ow_zombie_part"
 TAG_TRACER = "ow_tracer"
 TAG_MUZZLE = "ow_muzzle"
 TAG_GUN = "ow_gun"
@@ -43,13 +44,66 @@ WEAPONS = [
 
 ZOMBIE_HP = 100.0
 ZOMBIE_SPEED = 168.0
+
+# Quaternius 末日套件的僵尸（ow_zombie_setup.py 换的模型）。
+# prefix/base 用来拼动画路径：<base>/SkeletalMeshes/PP_<prefix>_<动作>
+# 模型正面朝 +Y，所以朝向要补 yaw_off。
+ZOMBIE_TYPES = {
+    "Chubby": {
+        "prefix": "ZombieChubby",
+        "base": "/Game/Characters/Poly/ZombieChubby/SM_PP_VlXjG0N8Eg_Zombie",
+        "anim": {"idle": "Idle", "run": "Run", "attack": "Punch", "attack2": "Run_Attack",
+                 "hit": "HitReact", "death": "Death", "death2": "Death"},
+        "hp": 110.0, "speed": 1.0, "yaw_off": -90.0,
+    },
+    "Zombie2": {
+        "prefix": "Zombie2",
+        "base": "/Game/Characters/Poly/Zombie2/SM_PP_22K0aSZkHV_Zombie",
+        "anim": {"idle": "Idle", "run": "Run_Arms", "attack": "Punch", "attack2": "Run_Attack",
+                 "hit": "HitReact", "death": "Death", "death2": "Death"},
+        "hp": 90.0, "speed": 1.14, "yaw_off": -90.0,
+    },
+    "BigArm": {
+        "prefix": "BigArm",
+        "base": "/Game/Characters/Poly/BigArm/SM_PP_KaVJET0WHx_Big_arm",
+        "anim": {"idle": "Idle", "run": "Run", "attack": "Punch", "attack2": "Run_Attack",
+                 "hit": "HitReact", "death": "Death", "death2": "Death"},
+        "hp": 260.0, "speed": 0.78, "yaw_off": -90.0,
+    },
+    "Half": {
+        "prefix": "ZombieHalf",
+        "base": "/Game/Characters/Poly/ZombieHalf/SM_PP_Htcsn9OrXJ_Zombie_half",
+        "anim": {"idle": "Idle", "run": "Crawl", "attack": "Run", "attack2": "Crawl",
+                 "hit": "HitReact", "death": "Death", "death2": "Death"},
+        "hp": 55.0, "speed": 0.52, "yaw_off": -90.0,
+    },
+}
+
+# 玩家角色：Quaternius 幸存者 Sam（战术头盔 + 护目镜），运行时换到蓝图角色身上。
+# 同样正面朝 +Y，所以网格的相对偏航要设成 -90；手部没有 Hand 骨，握把位置用 Middle1.R。
+# Sam 没有开火/换弹动画：开火时保持当前持枪姿势（靠枪口焰 + 后坐反馈），换弹用 Duck（下蹲）。
+PLAYER_MODEL = {
+    "base": "/Game/Characters/Poly/Sam/SM_PP_UcLErL2W37_Characters_Sam",
+    "mesh": "Sam",
+    "prefix": "Sam",
+    "mat": "/Game/OpenWorld/Materials/M_OW_Player_Sam",
+    "anim": {"p_idle": "Idle_Gun", "r_idle": "Idle_Gun",
+             "p_jog": "Run_Gun", "r_jog": "Run_Gun",
+             "p_fire": None, "r_fire": None,
+             "p_reload": "Duck", "r_reload": "Duck",
+             "death": "Death"},
+    "yaw": -90.0, "scale": 1.16, "x_off": 14.0,
+    "grip": "Middle1_R",
+}
 # 枪模型整体放大一点：第三人称镜头 2 米外，原尺寸在屏幕上太小
 GUN_SCALE = 1.0
-# 越肩镜头（相对角色枢轴，单位 cm）
-CAM_BACK = 210.0
-CAM_SIDE = 130.0
-CAM_UP = 15.0
+# 越肩镜头（相对角色枢轴，单位 cm）。幸存者模型头大身小，镜头要退远一点才看得全
+CAM_BACK = 300.0
+CAM_SIDE = 125.0
+CAM_UP = 45.0
 CAM_PIVOT_Z = 55.0
+# 相机被墙顶到比这更近时，临时隐藏角色和枪
+CAM_HIDE_DIST = 105.0
 ZOMBIE_AGGRO = 2900.0
 ZOMBIE_ATTACK_RANGE = 190.0
 ZOMBIE_ATTACK_CD = 1.75
@@ -686,7 +740,21 @@ class Game(object):
         except Exception:
             self._tint_mat = None
 
+        # 僵尸附加部件（脸/舌头）：按标签 OW_ZombiePart_<编号>_<k> 归到各自的身体上
+        part_map = {}
+        for a in self.find_by_tag(TAG_ZOMBIE_PART):
+            lbl = str(a.get_actor_label() or "")
+            if lbl.startswith("OW_ZombiePart_"):
+                key = lbl[len("OW_ZombiePart_"):].rsplit("_", 1)[0]
+                part_map.setdefault(key, []).append(a)
+
         for i, a in enumerate(self.find_by_tag(TAG_ZOMBIE)):
+            ztype = ""
+            for t in a.tags:
+                t = str(t)
+                if t.startswith("owztype_"):
+                    ztype = t[8:]
+            spec = ZOMBIE_TYPES.get(ztype)
             z = {
                 "actor": a, "hp": ZOMBIE_HP, "alive": True, "state": "idle",
                 "st_t": 0.0, "cd": random.uniform(0.0, 0.8), "dying": 0.0,
@@ -695,11 +763,29 @@ class Game(object):
                 "avoid_side": 1.0 if i % 2 == 0 else -1.0, "probe_t": random.uniform(0, 0.7),
                 "yaw": 0.0, "stagger": 0.0,
                 "groan_t": random.uniform(1.0, 9.0),
+                "type": ztype, "anim_map": None, "yaw_off": 0.0, "parts": [],
             }
+            body_comp = a.skeletal_mesh_component
+            z["comps"] = [body_comp] if body_comp else []
+            if spec:
+                z["anim_prefix"] = spec["prefix"]
+                z["anim_base"] = spec["base"]
+                z["anim_map"] = spec["anim"]
+                z["hp"] = spec["hp"]
+                z["speed"] = ZOMBIE_SPEED * spec["speed"] * random.uniform(0.84, 1.14)
+                z["yaw_off"] = spec["yaw_off"]
+                idx = str(a.get_actor_label() or "").replace("OW_Zombie_", "")
+                z["parts"] = part_map.get(idx, [])
+                for p in z["parts"]:
+                    pc = p.skeletal_mesh_component
+                    if pc:
+                        z["comps"].append(pc)
+            else:
+                cols = ("zombie_a", "zombie_b", "zombie_c")
+                self.apply_mat(a, MATS[cols[i % 3]])
             self.zombies.append(z)
             self._zmap[a] = z
-            cols = ("zombie_a", "zombie_b", "zombie_c")
-            self.apply_mat(a, MATS[cols[i % 3]])
+            self.set_anim(z, "idle", True, z["rate"] * 0.9)
 
         self.tracers = self.find_by_tag(TAG_TRACER)
         self.muzzles = self.find_by_tag(TAG_MUZZLE)
@@ -726,8 +812,14 @@ class Game(object):
             except Exception:
                 pass
 
-        self.apply_mat(self.pawn, MATS["player"])
         self.pmesh = self.pawn.get_component_by_class(unreal.SkeletalMeshComponent)
+        self.p_anim_map = None
+        self.p_anim_base = ""
+        self.p_anim_prefix = ""
+        self.p_grip = "HandGrip_R"
+        swapped = self.swap_player_model()
+        if not swapped:
+            self.apply_mat(self.pawn, MATS["player"])
         try:
             self.pawn.set_editor_property("use_controller_rotation_yaw", True)
             cm = self.pawn.character_movement
@@ -735,7 +827,7 @@ class Game(object):
                 cm.set_editor_property("orient_rotation_to_movement", False)
         except Exception as e:
             log("朝向设置失败: %r" % (e,))
-        if self.pmesh:
+        if self.pmesh and not swapped:
             self.normalize_body()
         self.setup_look(world)
 
@@ -814,12 +906,30 @@ class Game(object):
             pivot = self.pawn.get_actor_location() + unreal.Vector(0, 0, CAM_PIVOT_Z)
             want = pivot - fwd * CAM_BACK + right * CAM_SIDE + up * CAM_UP
             # 撞墙就拉近，别让镜头钻进楼里
-            d, _, _, _ = self.trace(pivot, want)
+            d, _, _, _ = self.trace(pivot, want, True)
             if d > 1.0:
                 total = vlen(want - pivot)
                 if total > 1.0:
                     k = max(0.2, (d - 25.0) / total)
                     want = pivot + (want - pivot) * k
+            # 被墙顶到贴脸时把角色和枪藏掉，免得整个画面都是后脑勺
+            close = vlen(want - pivot) < CAM_HIDE_DIST
+            if close != getattr(self, "_cam_close", False):
+                self._cam_close = close
+                try:
+                    if self.pmesh:
+                        self.pmesh.set_hidden_in_game(close)
+                    for parts in (self.guns or {}).values():
+                        for a in parts:
+                            if close:
+                                a.set_actor_hidden_in_game(True)
+                                self._gun_hidden[a] = True
+                    if not close:
+                        self.show_gun(self.weapons.index)
+                except Exception as e:
+                    if not getattr(self, "_cam_hide_err", False):
+                        self._cam_hide_err = True
+                        log("相机贴近隐藏失败: %r" % (e,))
             self.cam_actor.set_actor_location(want, False, False)
             self.cam_actor.set_actor_rotation(rot, False)
             self._cam_loc = want
@@ -828,6 +938,52 @@ class Game(object):
             if not getattr(self, "_cam_err", False):
                 self._cam_err = True
                 log("相机摆位失败: %r" % (e,))
+
+    # ---------- 玩家角色模型 ----------
+    def swap_player_model(self):
+        """把蓝图里的 Mannequin 换成 Quaternius 幸存者（纯运行时，不改蓝图资产）。"""
+        pm = PLAYER_MODEL
+        if not pm or not self.pmesh:
+            return False
+        try:
+            mesh = unreal.load_asset("%s/SkeletalMeshes/%s" % (pm["base"], pm["mesh"]))
+            if not mesh:
+                log("玩家模型缺失 %s" % pm["mesh"])
+                return False
+            self.pmesh.set_skeletal_mesh_asset(mesh)
+            self.apply_mat(self.pawn, pm["mat"])
+            cur = self.pmesh.get_editor_property("relative_rotation")
+            self.pmesh.set_editor_property(
+                "relative_rotation", unreal.Rotator(cur.roll, cur.pitch, pm["yaw"]))
+            loc = self.pmesh.get_editor_property("relative_location")
+            s = pm.get("scale", 1.0)
+            self.pmesh.set_editor_property(
+                "relative_location",
+                unreal.Vector(loc.x + pm.get("x_off", 0.0), loc.y, loc.z))
+            self.pmesh.set_editor_property("relative_scale3d", unreal.Vector(s, s, s))
+            self.p_anim_map = pm["anim"]
+            self.p_anim_base = pm["base"]
+            self.p_anim_prefix = pm["prefix"]
+            self.p_grip = pm.get("grip", "HandGrip_R")
+            log("玩家模型已换成 %s（缩放 %.2f，握把 %s）" % (pm["mesh"], s, self.p_grip))
+            return True
+        except Exception as e:
+            log("换玩家模型失败: %r" % (e,))
+            return False
+
+    def panim(self, key):
+        """玩家动画：换过模型走 PP_<前缀>_<动作>，否则用 Mannequin 那套。"""
+        amap = self.p_anim_map
+        if not amap:
+            return self.anim(key)
+        real = amap.get(key)
+        if not real:
+            return None
+        k = "PP_%s_%s" % (self.p_anim_prefix, real)
+        if k not in self._anim_cache:
+            self._anim_cache[k] = unreal.load_asset(
+                "%s/SkeletalMeshes/%s" % (self.p_anim_base, k))
+        return self._anim_cache[k]
 
     # ---------- 枪械模型 ----------
     def body_offset(self):
@@ -900,7 +1056,7 @@ class Game(object):
                 continue
             try:
                 a.set_mobility(unreal.ComponentMobility.MOVABLE)
-                a.attach_to_component(mesh, "HandGrip_R",
+                a.attach_to_component(mesh, getattr(self, "p_grip", "HandGrip_R"),
                                       unreal.AttachmentRule.SNAP_TO_TARGET,
                                       unreal.AttachmentRule.SNAP_TO_TARGET,
                                       unreal.AttachmentRule.KEEP_WORLD, False)
@@ -939,7 +1095,7 @@ class Game(object):
             return
         base = None
         rot = None
-        for sock in ("HandGrip_R", "hand_r"):
+        for sock in (getattr(self, "p_grip", "HandGrip_R"), "HandGrip_R", "hand_r"):
             try:
                 base = self.pmesh.get_socket_location(sock)
                 rot = self.pmesh.get_socket_rotation(sock)
@@ -1001,14 +1157,16 @@ class Game(object):
 
     def play_player_anim(self, name, loop=True, rate=1.0, force=False):
         if not self.pmesh:
-            return
+            return False
         if self._p_anim == name and not force:
-            return
+            return True
         try:
-            seq = self.anim(name)
+            seq = self.panim(name)
             if not seq:
-                log("玩家动画缺失 %s" % name)
-                return
+                # 幸存者模型没有开火动画：保持当前持枪姿势，不报错也不锁状态
+                if not (self.p_anim_map and name.endswith("_fire")):
+                    log("玩家动画缺失 %s" % name)
+                return False
             self.pmesh.play_animation(seq, loop)
             self.pmesh.set_play_rate(rate)
             if rate == 0.0:
@@ -1018,8 +1176,10 @@ class Game(object):
                 except Exception:
                     pass
             self._p_anim = name
+            return True
         except Exception as e:
             log("玩家动画失败 %s: %r" % (name, e))
+            return False
 
     def update_player_anim(self, dt):
         if not self.pmesh or self.dead:
@@ -1078,13 +1238,18 @@ class Game(object):
         except Exception:
             return self.pawn.get_actor_location()
 
-    def trace(self, start, end):
-        """真实射线，返回 (撞墙距离, 命中Actor, 命中点, 骨骼名)。打空返回全 0。"""
+    def trace(self, start, end, cam=False):
+        """真实射线，返回 (撞墙距离, 命中Actor, 命中点, 骨骼名)。打空返回全 0。
+        cam=True 时额外忽略僵尸（相机不该被贴脸的敌人顶进角色身体里）。"""
         ignore = [a for a in (getattr(self, "pawn", None),) if a]
         for parts in (self.guns or {}).values():
             ignore.extend(parts)
         ignore.extend(self.tracers or [])
         ignore.extend(self.muzzles or [])
+        if cam:
+            for z in (getattr(self, "zombies", None) or []):
+                ignore.append(z["actor"])
+                ignore.extend(z.get("parts", []))
         try:
             hr = unreal.SystemLibrary.line_trace_single(
                 self.world, start, end, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1,
@@ -1149,8 +1314,8 @@ class Game(object):
         self.play2d(("pistol", "rifle", "shotgun")[w.index], 0.85,
                     random.uniform(0.96, 1.05))
         try:
-            self.play_player_anim(self.player_anim_prefix() + "_fire", False, 1.0, True)
-            self._p_lock = 0.16
+            if self.play_player_anim(self.player_anim_prefix() + "_fire", False, 1.0, True):
+                self._p_lock = 0.16
         except Exception:
             pass
 
@@ -1282,20 +1447,57 @@ class Game(object):
         except Exception:
             pass
 
+    def zanim(self, z, name):
+        """取僵尸动画：poly 模型走 PP_<前缀>_<动作>，否则用 Mannequin 那套。"""
+        amap = z.get("anim_map")
+        if not amap:
+            return self.anim(name)
+        real = amap.get(name)
+        if not real:
+            return None
+        key = "PP_%s_%s" % (z.get("anim_prefix", ""), real)
+        if key not in self._anim_cache:
+            self._anim_cache[key] = unreal.load_asset(
+                "%s/SkeletalMeshes/%s" % (z.get("anim_base", ""), key))
+        return self._anim_cache[key]
+
     def set_anim(self, z, name, loop=True, rate=1.0):
         if z["anim"] == name:
             return
+        seq = self.zanim(z, name)
+        if not seq:
+            if z.get("anim_map"):
+                log("僵尸动画缺失 %s/%s" % (z.get("type"), name))
+            return
+        pos = random.uniform(0.0, 1.1) if loop else 0.0
+        for comp in z["comps"]:
+            try:
+                comp.play_animation(seq, loop)
+                comp.set_play_rate(rate)
+                if loop:
+                    comp.set_position(pos, False)
+            except Exception as e:
+                log("动画切换失败 %s: %r" % (name, e))
+                break
+        z["anim"] = name
+
+    def face_zombie(self, z, yaw):
         try:
-            comp = z["actor"].skeletal_mesh_component
-            if not comp:
-                return
-            comp.play_animation(self.anim(name), loop)
-            comp.set_play_rate(rate)
-            if loop:
-                comp.set_position(random.uniform(0.0, 1.1), False)
-            z["anim"] = name
-        except Exception as e:
-            log("动画切换失败 %s: %r" % (name, e))
+            z["actor"].set_actor_rotation(
+                unreal.Rotator(0.0, 0.0, yaw + z.get("yaw_off", 0.0)), False)
+        except Exception:
+            pass
+
+    def hide_zombie(self, z):
+        try:
+            z["actor"].set_actor_hidden_in_game(True)
+        except Exception:
+            pass
+        for p in z.get("parts", []):
+            try:
+                p.set_actor_hidden_in_game(True)
+            except Exception:
+                pass
 
     def show_tracer(self, start, end):
         if not self.tracers:
@@ -1359,10 +1561,7 @@ class Game(object):
                 if z["dying"] > 0:
                     z["dying"] -= dt
                     if z["dying"] <= 0:
-                        try:
-                            z["actor"].set_actor_hidden_in_game(True)
-                        except Exception:
-                            pass
+                        self.hide_zombie(z)
                 continue
 
             a = z["actor"]
@@ -1427,10 +1626,7 @@ class Game(object):
                     if z["anim"] != "idle":
                         z["anim"] = ""
                         self.set_anim(z, "idle", True, z["rate"])
-                try:
-                    a.set_actor_rotation(unreal.Rotator(0.0, 0.0, z["yaw"]), False)
-                except Exception:
-                    pass
+                self.face_zombie(z, z["yaw"])
                 continue
 
             # 追击：直线 + 绕障 + 互相分离
@@ -1462,7 +1658,7 @@ class Game(object):
                     if 1.0 < dl < 95.0:
                         new_loc = new_loc + vnorm(dd) * (95.0 - dl) * 0.45
                 a.set_actor_location(new_loc, False, False)
-                a.set_actor_rotation(unreal.Rotator(0.0, 0.0, z["yaw"]), False)
+                self.face_zombie(z, z["yaw"])
             except Exception:
                 pass
 
@@ -1478,7 +1674,7 @@ class Game(object):
         log("玩家阵亡 击杀=%d" % self.kills)
         try:
             comp = self.pawn.get_component_by_class(unreal.SkeletalMeshComponent)
-            comp.play_animation(self.anim("death"), False)
+            comp.play_animation(self.panim("death"), False)
             self._p_anim = "death"
         except Exception:
             pass
@@ -1730,6 +1926,33 @@ class Game(object):
         self.update_zombies(dt, self.pawn.get_actor_location())
         self.hud()
 
+        # 临时诊断：骨骼动画是否真的在播（-owzdbg 开启）
+        if getattr(self, "_dbg", False):
+            self._dbg_t = getattr(self, "_dbg_t", 0.0) - dt
+            if self._dbg_t <= 0.0:
+                self._dbg_t = 1.5
+                try:
+                    z = self.zombies[0]
+                    c = z["comps"][0]
+                    h = c.get_socket_location("Head")
+                    log("DBG 僵尸0 %s 状态=%s 动画=%s 播放=%s 位置=%.2f 头=(%.0f,%.0f,%.0f)" % (
+                        z.get("type"), z["state"], z["anim"], c.is_playing(), c.get_position(),
+                        h.x, h.y, h.z))
+                except Exception as e:
+                    log("DBG 僵尸失败 %r" % (e,))
+                try:
+                    m = self.pmesh
+                    h = m.get_socket_location("Head")
+                    cl = self._cam_loc or self.cam.get_camera_location()
+                    pl = self.pawn.get_actor_location()
+                    ws = m.get_world_scale()
+                    log("DBG 玩家 动画=%s 播放=%s 位置=%.2f 头=(%.0f,%.0f,%.0f) 模式=%s 网格=%s 缩放=(%.2f,%.2f,%.2f) 相机距=%.0f 贴近隐藏=%s" % (
+                        self._p_anim, m.is_playing(), m.get_position(), h.x, h.y, h.z,
+                        m.get_animation_mode(), m.get_skeletal_mesh_asset().get_name(),
+                        ws.x, ws.y, ws.z, vlen(cl - pl), getattr(self, "_cam_close", False)))
+                except Exception as e:
+                    log("DBG 玩家失败 %r" % (e,))
+
         self._log_t += dt
         if self._log_t > 5.0:
             self._log_t = 0.0
@@ -1755,6 +1978,10 @@ def _on_tick(dt):
 def start():
     if _handle[0] is None:
         _handle[0] = unreal.register_ticker_callback(_on_tick)
+        try:
+            _game._dbg = "owzdbg" in (unreal.SystemLibrary.get_command_line() or "")
+        except Exception:
+            _game._dbg = False
         log("OW 运行时已启动 v0.2 键盘=%s" % ("Win32" if _game.kb.ok else "UE轮询"))
 
 

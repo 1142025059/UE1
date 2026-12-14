@@ -390,7 +390,53 @@ def tick(dt):
                 import ow_game
                 g = ow_game._game
                 g.auto_fire = False
-                g.passive_zombies = True
+                g.passive_zombies = not s.get("zshot")
+                if s.get("zshot"):
+                    # 僵尸近景验证：把前几只挪到玩家面前，并让玩家打不死
+                    g.hp = 100000.0
+                    if not s.get("zplaced"):
+                        s["zplaced"] = True
+                        try:
+                            pl = g.pawn.get_actor_location()
+                            r = g.pc.get_control_rotation()
+                            fwd = unreal.MathLibrary.get_forward_vector(r)
+                            right = unreal.MathLibrary.get_right_vector(r)
+                            zs = [z for z in g.zombies if z["alive"]][:5]
+                            for k, z in enumerate(zs):
+                                # 高度沿用僵尸在关卡里的原始落地高度，避免摆到半空
+                                gz = z["actor"].get_actor_location().z
+                                loc = pl + fwd * (620.0 + k * 150.0) + right * ((-1) ** k * (150.0 + k * 30.0))
+                                z["actor"].set_actor_location(
+                                    unreal.Vector(loc.x, loc.y, gz), False, False)
+                            log("僵尸近景验证：已摆放 %d 只（地面 z=%.0f，玩家 z=%.0f）" % (
+                                len(zs), zs[0]["actor"].get_actor_location().z if zs else 0, pl.z))
+                        except Exception as e:
+                            log("摆放僵尸失败: %r" % (e,))
+                    # 分阶段触发受击 / 死亡，验证这两类动画和部件同步
+                    if el > 9.0 and not s.get("zhit"):
+                        s["zhit"] = True
+                        try:
+                            zs = [z for z in g.zombies if z["alive"]]
+                            if len(zs) > 2:
+                                z = zs[2]
+                                z["stagger"] = 0.34
+                                g.set_anim(z, "hit", False)
+                                z["state"] = "hit"
+                                z["st_t"] = 0.0
+                                log("受击验证：%s 类型=%s" % (z["actor"].get_actor_label(), z.get("type")))
+                        except Exception as e:
+                            log("受击验证失败: %r" % (e,))
+                    if el > 13.0 and not s.get("zkill"):
+                        s["zkill"] = True
+                        try:
+                            zs = [z for z in g.zombies if z["alive"]]
+                            if len(zs) > 3:
+                                g.kill_zombie(zs[3])
+                                log("死亡验证：%s 类型=%s 部件=%d" % (
+                                    zs[3]["actor"].get_actor_label(), zs[3].get("type"),
+                                    len(zs[3].get("parts", []))))
+                        except Exception as e:
+                            log("死亡验证失败: %r" % (e,))
                 if not s.get("lvl"):
                     s["lvl"] = True
                     g.freeze_aim = True
@@ -561,9 +607,10 @@ def start():
         cmd = unreal.SystemLibrary.get_command_line() or ""
     except Exception:
         pass
-    if "owtest" not in cmd and "owshot" not in cmd:
+    if "owtest" not in cmd and "owshot" not in cmd and "owzshot" not in cmd:
         return
-    _state["shotmode"] = "owshot" in cmd
+    _state["shotmode"] = "owshot" in cmd or "owzshot" in cmd
+    _state["zshot"] = "owzshot" in cmd
     log("自测启动 v0.3（真实输入注入） shotmode=%s" % _state["shotmode"])
     _state["handle"] = unreal.register_ticker_callback(tick)
 
