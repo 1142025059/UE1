@@ -6,6 +6,10 @@
 import unreal
 import random
 import math
+import sys
+
+sys.path.insert(0, r"D:\_workspace\ue_pro\ue_01\我的项目\Content\Python")
+import ow_gundef
 
 MAP = "/Game/OpenWorld/Maps/L_OW_World"
 SKM = "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"
@@ -40,7 +44,7 @@ def clear_old(eas):
     removed = 0
     for a in eas.get_all_level_actors():
         tags = list(a.tags)
-        if any(t in tags for t in (TAG_ZOMBIE, TAG_TRACER, TAG_MUZZLE, TAG_GUN)):
+        if any(t in tags for t in (TAG_ZOMBIE, TAG_TRACER, TAG_MUZZLE, TAG_GUN, "ow_fill", "ow_cam")):
             eas.destroy_actor(a)
             removed += 1
     log("清理旧物件: %d" % removed)
@@ -75,6 +79,11 @@ def make_static(eas, mesh, loc, rot, scale, label, tag, hidden):
     a.set_actor_scale3d(scale)
     a.set_actor_hidden_in_game(hidden)
     a.set_mobility(unreal.ComponentMobility.MOVABLE)
+    # 特效件不能挡人、挡子弹
+    try:
+        a.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+    except Exception as e:
+        log("关碰撞失败 %s: %r" % (label, e))
     return a
 
 
@@ -128,17 +137,81 @@ def main():
     log("曳光弹池: 10")
 
     # 枪口闪光
+    flash_mat = unreal.load_asset("/Game/OpenWorld/Materials/M_OW_T_Flash.M_OW_T_Flash")
     for i in range(2):
-        make_static(eas, assets["sphere"], unreal.Vector(sp.x, sp.y, sp.z + 3100),
-                    unreal.Rotator(0, 0, 0), unreal.Vector(0.12, 0.12, 0.12),
-                    "OW_Muzzle_%02d" % i, TAG_MUZZLE, True)
+        a = make_static(eas, assets["sphere"], unreal.Vector(sp.x, sp.y, sp.z + 3100),
+                        unreal.Rotator(0, 0, 0), unreal.Vector(0.09, 0.09, 0.09),
+                        "OW_Muzzle_%02d" % i, TAG_MUZZLE, True)
+        if flash_mat:
+            a.static_mesh_component.set_material(0, flash_mat)
     log("枪口闪光: 2")
 
-    # 玩家手里的枪
-    make_static(eas, assets["cube"], unreal.Vector(sp.x, sp.y, sp.z + 3200),
-                unreal.Rotator(0, 0, 0), unreal.Vector(0.055, 0.055, 0.34),
-                "OW_Gun", TAG_GUN, False)
-    log("枪械模型: 1")
+    # 玩家相机：运行时由 ow_game 接管，自己摆位（蓝图自带的弹簧臂改不动）
+    try:
+        cam = eas.spawn_actor_from_class(
+            unreal.CameraActor, unreal.Vector(sp.x, sp.y, sp.z + 3300),
+            unreal.Rotator(0, 0, 0))
+        cam.set_actor_label("OW_PlayerCam")
+        cam.tags = ["ow_cam"]
+        cc = cam.get_component_by_class(unreal.CameraComponent)
+        if cc:
+            cc.set_editor_property("field_of_view", 90.0)
+            try:
+                cc.set_editor_property("constrain_aspect_ratio", False)
+            except Exception:
+                pass
+        log("玩家相机: 1")
+    except Exception as e:
+        log("玩家相机创建失败: %r" % (e,))
+
+    # 补光：与太阳反向、不投影，避免背光面一片死黑
+    try:
+        fill = eas.spawn_actor_from_class(
+            unreal.DirectionalLight, unreal.Vector(sp.x, sp.y, sp.z + 3000),
+            unreal.Rotator(0.0, -35.0, 218.0))
+        fill.set_actor_label("OW_FillLight")
+        fill.tags = ["ow_fill"]
+        lc = fill.get_component_by_class(unreal.DirectionalLightComponent)
+        lc.set_intensity(2.6)
+        lc.set_light_color(unreal.LinearColor(0.78, 0.86, 1.0, 1.0))
+        try:
+            lc.set_editor_property("cast_shadows", False)
+        except Exception:
+            pass
+        log("补光: 1")
+    except Exception as e:
+        log("补光创建失败: %r" % (e,))
+
+    # 玩家手里的枪：三把枪各由多块方块拼成，全部挂在手上，运行时只显示当前那把
+    cube = assets["cube"]
+    gun_count = 0
+    for gidx in sorted(ow_gundef.GUNS.keys()):
+        spec = ow_gundef.GUNS[gidx]
+        for pidx, (pname, size, off, matkey) in enumerate(spec["parts"]):
+            a = eas.spawn_actor_from_class(
+                unreal.StaticMeshActor, unreal.Vector(sp.x, sp.y, sp.z + 3200),
+                unreal.Rotator(0, 0, 0))
+            a.set_actor_label(ow_gundef.part_label(gidx, pidx))
+            a.tags = [TAG_GUN, ow_gundef.part_tag(gidx)]
+            comp = a.static_mesh_component
+            comp.set_static_mesh(cube)
+            try:
+                comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+            except Exception as e:
+                log("枪零件关碰撞失败: %r" % (e,))
+            try:
+                m = unreal.load_asset(ow_gundef.MATS[matkey])
+                if m:
+                    comp.set_material(0, m)
+                else:
+                    log("材质缺失 %s" % ow_gundef.MATS[matkey])
+            except Exception as e:
+                log("材质设置失败 %s: %r" % (pname, e))
+            a.set_actor_scale3d(unreal.Vector(size[0] / 100.0, size[1] / 100.0, size[2] / 100.0))
+            a.set_actor_hidden_in_game(True)
+            a.set_mobility(unreal.ComponentMobility.MOVABLE)
+            gun_count += 1
+    log("枪械零件: %d" % gun_count)
 
     les.save_current_level()
     log("关卡已保存")

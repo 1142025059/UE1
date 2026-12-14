@@ -43,6 +43,13 @@ WEAPONS = [
 
 ZOMBIE_HP = 100.0
 ZOMBIE_SPEED = 168.0
+# 枪模型整体放大一点：第三人称镜头 2 米外，原尺寸在屏幕上太小
+GUN_SCALE = 1.4
+# 越肩镜头（相对角色枢轴，单位 cm）
+CAM_BACK = 210.0
+CAM_SIDE = 130.0
+CAM_UP = 15.0
+CAM_PIVOT_Z = 55.0
 ZOMBIE_AGGRO = 2900.0
 ZOMBIE_ATTACK_RANGE = 190.0
 ZOMBIE_ATTACK_CD = 1.75
@@ -59,7 +66,29 @@ ANIM = {
     "hit": "/Game/Characters/Mannequins/Anims/Unarmed/Rifle/MM_HitReact_Front_01.MM_HitReact_Front_01",
     "death": "/Game/Characters/Mannequins/Anims/Death/MM_Death_Front_01.MM_Death_Front_01",
     "death2": "/Game/Characters/Mannequins/Anims/Death/MM_Death_Back_01.MM_Death_Back_01",
+    # 玩家持枪动画：手枪一套、步枪一套（霰弹枪用步枪套）
+    "p_idle": "/Game/Characters/Mannequins/Anims/Pistol/MF_Pistol_Idle_ADS.MF_Pistol_Idle_ADS",
+    "p_jog": "/Game/Characters/Mannequins/Anims/Pistol/Jog/MF_Pistol_Jog_Fwd.MF_Pistol_Jog_Fwd",
+    "p_fire": "/Game/Characters/Mannequins/Anims/Pistol/MM_Pistol_Fire.MM_Pistol_Fire",
+    "p_reload": "/Game/Characters/Mannequins/Anims/Pistol/MM_Pistol_Reload.MM_Pistol_Reload",
+    "p_walk": "/Game/Characters/Mannequins/Anims/Pistol/Walk/MF_Pistol_Walk_Fwd.MF_Pistol_Walk_Fwd",
+    "r_idle": "/Game/Characters/Mannequins/Anims/Rifle/MF_Rifle_Idle_ADS.MF_Rifle_Idle_ADS",
+    "r_jog": "/Game/Characters/Mannequins/Anims/Rifle/Jog/MF_Rifle_Jog_Fwd.MF_Rifle_Jog_Fwd",
+    "r_fire": "/Game/Characters/Mannequins/Anims/Rifle/MM_Rifle_Fire.MM_Rifle_Fire",
+    "r_reload": "/Game/Characters/Mannequins/Anims/Rifle/MM_Rifle_Reload.MM_Rifle_Reload",
+    "r_walk": "/Game/Characters/Mannequins/Anims/Rifle/Walk/MF_Rifle_Walk_Fwd.MF_Rifle_Walk_Fwd",
 }
+
+try:
+    import ow_gundef
+except Exception:
+    try:
+        import sys
+        sys.path.insert(0, r"D:\_workspace\ue_pro\ue_01\我的项目\Content\Python")
+        import ow_gundef
+    except Exception as _e:
+        ow_gundef = None
+        print("[ow_game] ow_gundef 导入失败: %r" % (_e,))
 
 MATS = {
     "player": "/Game/OpenWorld/Materials/M_OW_T_Player.M_OW_T_Player",
@@ -87,40 +116,114 @@ VK = {
     "Q": 0x51, "E": 0x45, "R": 0x52, "F": 0x46, "G": 0x47, "T": 0x54,
     "SPACE": 0x20, "SHIFT": 0x10, "TAB": 0x09, "ESC": 0x1B, "V": 0x56,
     "N1": 0x61, "N2": 0x62, "N3": 0x63,
+    # 鼠标键也走 Win32：PlayerController.is_input_key_down 在本工程读不到键
+    "LMB": 0x01, "RMB": 0x02, "MMB": 0x04,
 }
 
 
 class Keyboard(object):
+    """Win32 直读键鼠状态。
+
+    GetAsyncKeyState 是全局读取，所以必须加一道"前台窗口是不是本进程"的守卫，
+    否则玩家在别的窗口里打字也会开火。guard=False 可在自测里关掉守卫。
+    """
+
     def __init__(self):
         self.ok = False
+        self.guard = True
         self._prev = {}
         self._user32 = None
+        self._ctypes = None
+        self._pid = 0
+        self._focus_ok = True
+        self._focus_t = 0.0
         try:
             import ctypes
-            self._user32 = ctypes.windll.user32
+            import os
+            from ctypes import wintypes
+            self._ctypes = ctypes
+            self._os = os
+            u = ctypes.windll.user32
+            u.GetForegroundWindow.restype = wintypes.HWND
+            u.GetAsyncKeyState.argtypes = [ctypes.c_int]
+            u.GetAsyncKeyState.restype = ctypes.c_short
+            self._user32 = u
+            self._pid = os.getpid()
             self.ok = True
         except Exception:
             self.ok = False
 
+    def _refresh_focus(self):
+        now = time.time()
+        if now - self._focus_t < 0.25:
+            return
+        self._focus_t = now
+        try:
+            h = self._user32.GetForegroundWindow()
+            if not h:
+                self._focus_ok = False
+                return
+            pid = self._ctypes.c_ulong(0)
+            self._user32.GetWindowThreadProcessId(h, self._ctypes.byref(pid))
+            self._focus_ok = (pid.value == self._pid)
+        except Exception:
+            self._focus_ok = True
+
+    def focused(self):
+        if not self.ok or not self.guard:
+            return True
+        self._refresh_focus()
+        return self._focus_ok
+
+    def _raw(self, name):
+        if not self.ok:
+            return None
+        vk = VK.get(name)
+        if vk is None:
+            return None
+        try:
+            return int(self._user32.GetAsyncKeyState(vk)) & 0xFFFF
+        except Exception:
+            return None
+
     def down(self, name):
         if not self.ok:
             return False
-        vk = VK.get(name)
-        if vk is None:
+        if not self.focused():
             return False
-        try:
-            return bool(self._user32.GetAsyncKeyState(vk) & 0x8000)
-        except Exception:
+        st = self._raw(name)
+        if st is None:
             return False
+        return bool(st & 0x8000)
 
     def pressed(self, name):
-        """边沿触发：按下瞬间只返回一次 True。"""
-        d = self.down(name)
+        """边沿触发：按下瞬间只返回一次 True。
+
+        用 GetAsyncKeyState 的最低位（"上次读取后是否按下过"），
+        这样哪怕玩家手速再快、帧率再低，一次轻点也不会被漏掉。
+        """
+        if not self.ok or not self.focused():
+            return False
+        st = self._raw(name)
+        if st is None:
+            return False
+        is_down = bool(st & 0x8000)
         was = self._prev.get(name, False)
-        self._prev[name] = d
-        return d and not was
+        self._prev[name] = is_down
+        return bool(st & 0x0001) or (is_down and not was)
 
     def clear(self):
+        self._prev = {}
+
+    def drain(self):
+        """把每个键读一遍，清掉进程启动前残留的"刚按下"标记，避免开局凭空换枪。"""
+        if not self.ok:
+            return
+        for name in VK:
+            try:
+                self._user32.GetAsyncKeyState(VK[name])
+            except Exception:
+                pass
         self._prev = {}
 
 
@@ -191,6 +294,9 @@ class Game(object):
         self.muzzles = []
         self.gun = None
         self.gun_attached = False
+        self.cam_actor = None
+        self._cam_loc = None
+        self._cam_rot = None
         self.tracer_idx = 0
         self.muzzle_until = 0.0
         self._tracer_live = []
@@ -209,6 +315,8 @@ class Game(object):
         self._key_cache = {}
         self._self_test = False
         self._st_t = 0.0
+        self._st_hold = 0.0
+        self._st_target = None
         self._log_t = 0.0
         self._scan_t = 0.0
         self._since_hurt = 99.0
@@ -217,6 +325,7 @@ class Game(object):
         self._hitmarker_until = 0.0
         self._switch_flash = 0.0
         self._recoil = 0.0
+        self.auto_fire = True
 
     # ---------- 工具 ----------
     def key(self, name):
@@ -354,10 +463,14 @@ class Game(object):
         try:
             arm = self.pawn.get_component_by_class(unreal.SpringArmComponent)
             if arm:
-                arm.set_editor_property("target_arm_length", 260.0)
-                arm.set_editor_property("socket_offset", unreal.Vector(0.0, 46.0, 34.0))
+                arm.set_editor_property("target_arm_length", 210.0)
                 arm.set_editor_property("camera_lag_speed", 14.0)
                 log("镜头：弹簧臂 -> %s" % (arm.get_editor_property("target_arm_length"),))
+            # 越肩视角：socket_offset 在这个蓝图里写不进去，直接挪相机组件
+            camc = self.pawn.get_component_by_class(unreal.CameraComponent)
+            if camc:
+                camc.set_editor_property("relative_location", unreal.Vector(0.0, 140.0, 50.0))
+                log("镜头：相机偏移 -> %s" % (camc.get_editor_property("relative_location"),))
             cam_loc = self.cam.get_camera_location() if self.cam else None
             pawn_loc = self.pawn.get_actor_location()
             if cam_loc:
@@ -373,9 +486,20 @@ class Game(object):
         try:
             for a in gs.get_all_actors_of_class(world, unreal.DirectionalLight):
                 lc = a.get_component_by_class(unreal.DirectionalLightComponent)
+                if "ow_fill" in list(a.tags):
+                    if lc:
+                        try:
+                            lc.set_editor_property("forward_shading_priority", 0)
+                        except Exception:
+                            pass
+                    continue  # 补光保持自己的方向
                 if lc:
                     lc.set_intensity(10.0)
                     lc.set_light_color(unreal.LinearColor(1.0, 0.95, 0.88, 1.0))
+                    try:
+                        lc.set_editor_property("forward_shading_priority", 1)
+                    except Exception:
+                        pass
                     try:
                         a.set_actor_rotation(unreal.Rotator(0.0, -46.0, 38.0), False)
                     except Exception:
@@ -389,13 +513,13 @@ class Game(object):
             for a in gs.get_all_actors_of_class(world, unreal.SkyLight):
                 lc = a.get_component_by_class(unreal.SkyLightComponent)
                 if lc:
-                    lc.set_intensity(2.4)
+                    lc.set_intensity(4.5)
                     try:
                         lc.set_editor_property("real_time_capture", True)
                         lc.recapture_sky()
                     except Exception:
                         pass
-                    log("天光 -> 2.0 实时捕获")
+                    log("天光 -> 5.0 实时捕获")
         except Exception as e:
             log("天光调整失败: %r" % (e,))
 
@@ -419,9 +543,11 @@ class Game(object):
                 s = a.settings
                 for key, val in (
                     ("override_auto_exposure_min_brightness", True),
-                    ("auto_exposure_min_brightness", 1.3),
+                    ("auto_exposure_min_brightness", 1.0),
                     ("override_auto_exposure_max_brightness", True),
-                    ("auto_exposure_max_brightness", 1.3),
+                    ("auto_exposure_max_brightness", 1.0),
+                    ("override_auto_exposure_bias", True),
+                    ("auto_exposure_bias", 0.45),
                     ("override_color_saturation", True),
                     ("color_saturation", unreal.Vector4(1.10, 1.10, 1.12, 1.0)),
                     ("override_color_contrast", True),
@@ -492,8 +618,13 @@ class Game(object):
 
         self.tracers = self.find_by_tag(TAG_TRACER)
         self.muzzles = self.find_by_tag(TAG_MUZZLE)
-        guns = self.find_by_tag(TAG_GUN)
-        self.gun = guns[0] if guns else None
+        self.gun = None
+        self.guns = {}
+        self._gun_hidden = {}
+        self.pmesh = None
+        self._p_anim = ""
+        self._p_lock = 0.0
+        self._muzzle_world = None
         self.crates = self.find_by_tag(TAG_CRATE)
         if not self.crates:
             try:
@@ -511,7 +642,29 @@ class Game(object):
                 pass
 
         self.apply_mat(self.pawn, MATS["player"])
+        self.pmesh = self.pawn.get_component_by_class(unreal.SkeletalMeshComponent)
+        try:
+            self.pawn.set_editor_property("use_controller_rotation_yaw", True)
+            cm = self.pawn.character_movement
+            if cm:
+                cm.set_editor_property("orient_rotation_to_movement", False)
+        except Exception as e:
+            log("朝向设置失败: %r" % (e,))
+        if self.pmesh:
+            self.normalize_body()
         self.setup_look(world)
+
+        # 接管相机：蓝图自带弹簧臂改不动，用自己摆位的 CameraActor
+        cams = self.find_by_tag("ow_cam")
+        self.cam_actor = cams[0] if cams else None
+        self._cam_loc = None
+        self._cam_rot = None
+        if self.cam_actor:
+            try:
+                self.pc.set_view_target_with_blend(self.cam_actor, 0.0)
+                log("已接管相机视口")
+            except Exception as e:
+                log("接管相机失败: %r" % (e,))
 
         self.attach_gun()
         self.weapons = WeaponState()
@@ -525,6 +678,7 @@ class Game(object):
         self.zone_name = ""
         self.crate_dist = -1.0
         self.kb.clear()
+        self.kb.drain()
         try:
             self._base_fov = self.cam.get_fov()
         except Exception:
@@ -545,7 +699,7 @@ class Game(object):
         try:
             unreal.SystemLibrary.print_string(
                 self.world,
-                "WASD 移动 · SHIFT 冲刺 · 右键机瞄 · 左键开火 · R 换弹 · 1/2/3 或 Q 换枪 · E 拾取补给",
+                "WASD 移动 · SHIFT 冲刺 · 右键机瞄 · 左键/F 开火 · R 换弹 · 1/2/3 或 Q 换枪 · E 拾取补给",
                 True, False, unreal.LinearColor(1.0, 0.92, 0.55, 1.0), 12.0, "ow_hint")
         except Exception:
             pass
@@ -554,34 +708,253 @@ class Game(object):
             self.spawn_point.x, self.spawn_point.y, self.spawn_point.z))
         return True
 
-    def apply_gun_look(self):
-        """按当前武器调整枪模型尺寸，让换枪在画面上能被看见。"""
-        if not self.gun or not self.gun_attached:
+    def update_camera(self):
+        """自己摆第三人称越肩相机：蓝图里的弹簧臂改不动，直接接管视口目标。"""
+        if not self.cam_actor or not self.pc:
             return
-        cfg = self.weapons.cfg
         try:
-            s = cfg["scale"]
-            self.gun.set_actor_scale3d(unreal.Vector(s[0], s[1], s[2]))
-            self.gun.set_actor_relative_location(unreal.Vector(0.0, 0.0, -4.0), False, False)
-            self.gun.set_actor_relative_rotation(unreal.Rotator(0.0, 0.0, 0.0), False, False)
+            cr = self.pc.get_control_rotation()
+            pitch = cr.pitch
+            if pitch > 180.0:
+                pitch -= 360.0
+            rot = unreal.Rotator(0.0, pitch, cr.yaw)
+            fwd = MATH.get_forward_vector(rot)
+            right = MATH.get_right_vector(rot)
+            up = MATH.get_up_vector(rot)
+            pivot = self.pawn.get_actor_location() + unreal.Vector(0, 0, CAM_PIVOT_Z)
+            want = pivot - fwd * CAM_BACK + right * CAM_SIDE + up * CAM_UP
+            # 撞墙就拉近，别让镜头钻进楼里
+            d, _, _, _ = self.trace(pivot, want)
+            if d > 1.0:
+                total = vlen(want - pivot)
+                if total > 1.0:
+                    k = max(0.2, (d - 25.0) / total)
+                    want = pivot + (want - pivot) * k
+            self.cam_actor.set_actor_location(want, False, False)
+            self.cam_actor.set_actor_rotation(rot, False)
+            self._cam_loc = want
+            self._cam_rot = rot
         except Exception as e:
-            log("枪模型调整失败: %r" % (e,))
+            if not getattr(self, "_cam_err", False):
+                self._cam_err = True
+                log("相机摆位失败: %r" % (e,))
+
+    # ---------- 枪械模型 ----------
+    def body_offset(self):
+        """角色可见正面相对 actor +X 的偏航角（度）。用骨架插槽实测，不靠猜。"""
+        try:
+            m = self.pmesh
+            l = m.get_socket_location("foot_l_Socket")
+            r = m.get_socket_location("foot_r_Socket")
+            pel = m.get_socket_location("pelvis")
+            head = m.get_socket_location("head")
+            right = vnorm(r - l)
+            upv = vnorm(head - pel)
+            f = unreal.Vector(right.y * upv.z - right.z * upv.y,
+                              right.z * upv.x - right.x * upv.z,
+                              right.x * upv.y - right.y * upv.x)
+            if vlen(f) < 1e-3:
+                return 0.0
+            off = yaw_of(vnorm(f)) - self.pawn.get_actor_rotation().yaw
+            return ((off + 180.0) % 360.0) - 180.0
+        except Exception as e:
+            log("身体朝向测量失败: %r" % (e,))
+            return 0.0
+
+    def normalize_body(self):
+        """模板角色网格常带 -90° 偏航，会让枪指向身体侧面。量出来再转回去。"""
+        off = self.body_offset()
+        log("身体正面相对 actor 偏移 = %.1f°" % off)
+        if abs(off) < 20.0:
+            return
+        try:
+            cur = self.pmesh.get_editor_property("relative_rotation")
+            yaw = cur.yaw - off
+            self.pmesh.set_editor_property(
+                "relative_rotation", unreal.Rotator(cur.roll, cur.pitch, yaw))
+            log("网格体朝向修正 %.1f -> %.1f，修正后偏移 %.1f°" % (
+                cur.yaw, yaw, self.body_offset()))
+        except Exception as e:
+            log("网格体朝向修正失败: %r" % (e,))
+
+    def gun_rot(self):
+        """枪的朝向：偏航跟控制旋转（准星方向），俯仰跟瞄准角度。"""
+        try:
+            cr = self.pc.get_control_rotation()
+        except Exception:
+            cr = self.pawn.get_actor_rotation()
+        pitch = cr.pitch
+        if pitch > 180.0:
+            pitch -= 360.0
+        pitch = max(-55.0, min(55.0, pitch))
+        return unreal.Rotator(0.0, pitch, cr.yaw)
 
     def attach_gun(self):
-        if not self.gun or self.gun_attached:
+        mesh = self.pawn.get_component_by_class(unreal.SkeletalMeshComponent)
+        if not mesh:
+            log("找不到玩家骨骼网格，枪挂不上")
+            return
+        self.pmesh = mesh
+        self.guns = {}
+        self._gun_hidden = {}
+        for a in self.find_by_tag(TAG_GUN):
+            try:
+                lbl = a.get_actor_label() or ""
+            except Exception:
+                lbl = ""
+            if not lbl.startswith("OW_Gun"):
+                continue
+            try:
+                gidx = int(lbl[6:].split("_")[0])
+            except Exception:
+                continue
+            try:
+                a.set_mobility(unreal.ComponentMobility.MOVABLE)
+                a.attach_to_component(mesh, "HandGrip_R",
+                                      unreal.AttachmentRule.SNAP_TO_TARGET,
+                                      unreal.AttachmentRule.SNAP_TO_TARGET,
+                                      unreal.AttachmentRule.KEEP_WORLD, False)
+                a.set_actor_hidden_in_game(True)
+                self._gun_hidden[a] = True
+                self.guns.setdefault(gidx, []).append(a)
+            except Exception as e:
+                log("挂零件失败 %s: %r" % (lbl, e))
+        for k in self.guns:
+            self.guns[k].sort(key=lambda x: x.get_actor_label() or "")
+        self.gun_attached = True
+        log("枪械零件挂载: %s" % ({k: len(v) for k, v in self.guns.items()},))
+        self.show_gun(self.weapons.index)
+
+    def gun_geom(self, gidx):
+        if not ow_gundef or gidx not in ow_gundef.GUNS:
+            return []
+        return [(p[1], p[2]) for p in ow_gundef.GUNS[gidx]["parts"]]
+
+    def show_gun(self, idx):
+        for gidx, parts in self.guns.items():
+            hidden = (gidx != idx)
+            for a in parts:
+                if self._gun_hidden.get(a) == hidden:
+                    continue
+                try:
+                    a.set_actor_hidden_in_game(hidden)
+                    self._gun_hidden[a] = hidden
+                except Exception:
+                    pass
+
+    def update_gun(self):
+        """每帧把当前武器的零件摆到手上：位置 = 握把插槽 + 枪自身朝向下的偏移。"""
+        if not self.pmesh or not self.guns:
+            return
+        base = None
+        rot = None
+        for sock in ("HandGrip_R", "hand_r"):
+            try:
+                base = self.pmesh.get_socket_location(sock)
+                rot = self.pmesh.get_socket_rotation(sock)
+            except Exception:
+                base = None
+                rot = None
+            if base is not None:
+                break
+        if base is None:
+            return
+        # 枪口永远对准星方向：位置跟手，朝向跟瞄准（插槽自身的轴向在各种动画里不可靠）
+        try:
+            cr = self.pc.get_control_rotation()
+            pitch = cr.pitch
+            if pitch > 180.0:
+                pitch -= 360.0
+            pitch = max(-45.0, min(45.0, pitch))
+            rot = unreal.Rotator(0.0, pitch, cr.yaw)
+        except Exception:
+            pass
+        if not getattr(self, "_gun_rot_logged", False):
+            self._gun_rot_logged = True
+            try:
+                sr = self.pmesh.get_socket_rotation("HandGrip_R")
+                log("枪朝向：改用控制朝向 yaw=%.1f pitch=%.1f（插槽 yaw=%.1f pitch=%.1f）" % (
+                    rot.yaw, rot.pitch, sr.yaw, sr.pitch))
+            except Exception:
+                pass
+        fwd = MATH.get_forward_vector(rot)
+        right = MATH.get_right_vector(rot)
+        up = MATH.get_up_vector(rot)
+        idx = self.weapons.index
+        mz = 40.0
+        gs = GUN_SCALE
+        if ow_gundef and idx in ow_gundef.GUNS:
+            mz = ow_gundef.GUNS[idx].get("muzzle", 40.0)
+            gs = GUN_SCALE * ow_gundef.GUNS[idx].get("scale", 1.0)
+        self._muzzle_world = base + fwd * (mz * gs) + up * 5.0
+        parts = self.guns.get(idx) or []
+        geom = self.gun_geom(idx)
+        for i, a in enumerate(parts):
+            if i >= len(geom):
+                break
+            size, off = geom[i]
+            try:
+                a.set_actor_location(
+                    base + fwd * (off[0] * gs) + right * (off[1] * gs)
+                    + up * (off[2] * gs), False, False)
+                a.set_actor_rotation(rot, False)
+                a.set_actor_scale3d(unreal.Vector(
+                    size[0] * gs / 100.0, size[1] * gs / 100.0,
+                    size[2] * gs / 100.0))
+            except Exception as e:
+                if not getattr(self, "_gun_err", False):
+                    self._gun_err = True
+                    log("摆枪失败: %r" % (e,))
+
+    # ---------- 玩家动画 ----------
+    def player_anim_prefix(self):
+        return "p" if self.weapons.index == 0 else "r"
+
+    def play_player_anim(self, name, loop=True, rate=1.0, force=False):
+        if not self.pmesh:
+            return
+        if self._p_anim == name and not force:
             return
         try:
-            mesh = self.pawn.get_component_by_class(unreal.SkeletalMeshComponent)
-            if not mesh:
+            seq = self.anim(name)
+            if not seq:
+                log("玩家动画缺失 %s" % name)
                 return
-            self.gun.attach_to_component(
-                mesh, "hand_r", unreal.AttachmentRule.SNAP_TO_TARGET,
-                unreal.AttachmentRule.SNAP_TO_TARGET, unreal.AttachmentRule.SNAP_TO_TARGET, False)
-            self.gun_attached = True
-            self.apply_gun_look()
-            log("武器已挂到右手")
+            self.pmesh.play_animation(seq, loop)
+            self.pmesh.set_play_rate(rate)
+            if rate == 0.0:
+                # 静止持枪：把走路循环冻在起始帧，得到一个"低姿待命"的静态姿势
+                try:
+                    self.pmesh.set_position(0.0, False)
+                except Exception:
+                    pass
+            self._p_anim = name
         except Exception as e:
-            log("挂武器失败: %r" % (e,))
+            log("玩家动画失败 %s: %r" % (name, e))
+
+    def update_player_anim(self, dt):
+        if not self.pmesh or self.dead:
+            return
+        pre = self.player_anim_prefix()
+        if self._p_lock > 0.0:
+            self._p_lock -= dt
+            if self._p_lock > 0.0:
+                return
+            self._p_anim = ""
+        try:
+            v = self.pawn.get_velocity()
+            speed = math.sqrt(v.x * v.x + v.y * v.y)
+        except Exception:
+            speed = 0.0
+        moving = speed > 80.0
+        if moving:
+            want = pre + "_jog"
+            rate = 1.0
+        else:
+            # 站定就双手持枪待命（机瞄站姿），从越肩镜头能看到枪在身前
+            want = pre + "_idle"
+            rate = 1.0
+        self.play_player_anim(want, True, rate)
 
     def reset(self):
         self._ready = False
@@ -597,9 +970,20 @@ class Game(object):
         self.zones = []
         self.gun = None
         self.gun_attached = False
+        self.cam_actor = None
+        self._cam_loc = None
+        self._cam_rot = None
+        self.guns = {}
+        self._gun_hidden = {}
+        self.pmesh = None
+        self._p_anim = ""
+        self._p_lock = 0.0
+        self._muzzle_world = None
 
     # ---------- 战斗 ----------
     def muzzle_pos(self):
+        if self._muzzle_world is not None:
+            return self._muzzle_world
         try:
             return self.pawn.get_actor_location() + unreal.Vector(0, 0, 62)
         except Exception:
@@ -607,7 +991,11 @@ class Game(object):
 
     def trace(self, start, end):
         """真实射线，返回 (撞墙距离, 命中Actor, 命中点, 骨骼名)。打空返回全 0。"""
-        ignore = [a for a in (getattr(self, "pawn", None), getattr(self, "gun", None)) if a]
+        ignore = [a for a in (getattr(self, "pawn", None),) if a]
+        for parts in (self.guns or {}).values():
+            ignore.extend(parts)
+        ignore.extend(self.tracers or [])
+        ignore.extend(self.muzzles or [])
         try:
             hr = unreal.SystemLibrary.line_trace_single(
                 self.world, start, end, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1,
@@ -615,8 +1003,16 @@ class Game(object):
             if not hr:
                 return (0.0, None, None, "")
             d = hr.to_dict()
+            bone = ""
+            for k in ("bone_name", "hit_bone_name"):
+                v = d.get(k)
+                if v:
+                    s = str(v)
+                    if s and s.lower() != "none":
+                        bone = s
+                        break
             return (float(d.get("distance") or 0.0), d.get("hit_actor"),
-                    d.get("location"), str(d.get("bone_name") or ""))
+                    d.get("location"), bone)
         except Exception as e:
             if not getattr(self, "_trace_err", False):
                 self._trace_err = True
@@ -659,9 +1055,14 @@ class Game(object):
         w.ammo[w.index] -= 1
         w.cooldown = 60.0 / cfg["rpm"]
         self.shots += 1
+        try:
+            self.play_player_anim(self.player_anim_prefix() + "_fire", False, 1.0, True)
+            self._p_lock = 0.16
+        except Exception:
+            pass
 
-        cam_loc = self.cam.get_camera_location()
-        cam_rot = self.cam.get_camera_rotation()
+        cam_loc = self._cam_loc or self.cam.get_camera_location()
+        cam_rot = self._cam_rot or self.cam.get_camera_rotation()
         fwd = MATH.get_forward_vector(cam_rot)
         right = MATH.get_right_vector(cam_rot)
         up = MATH.get_up_vector(cam_rot)
@@ -680,6 +1081,15 @@ class Game(object):
 
             z, zdist = self.pick_target(cam_loc, aim, cfg["range"])
             blocked = wall_d > 1.0 and zdist > 0.0 and wall_d < zdist - 35.0
+            if p == 0 and self.shots <= 8:
+                try:
+                    log("开火#%d %s 瞄准=(%.2f,%.2f,%.2f) 锥内目标=%s 距=%.0f 射线=%0.f 撞=%s 骨=%s 遮挡=%s" % (
+                        self.shots, cfg["name"], aim.x, aim.y, aim.z,
+                        "有" if z else "无", zdist, wall_d,
+                        (wall_actor.get_actor_label() if wall_actor else "-"),
+                        bone or "-", "是" if blocked else "否"))
+                except Exception:
+                    pass
             # 射线直接打到敌人（网格体有碰撞）也算命中
             zdir = self._zmap.get(wall_actor) if wall_actor is not None else None
             if zdir is not None and zdir["alive"] and not blocked:
@@ -735,6 +1145,11 @@ class Game(object):
             return
         w.reloading = cfg["reload"]
         w.reload_slot = w.index
+        try:
+            self.play_player_anim(self.player_anim_prefix() + "_reload", False, 1.0, True)
+            self._p_lock = cfg["reload"]
+        except Exception:
+            pass
 
     def finish_reload(self):
         w = self.weapons
@@ -758,7 +1173,9 @@ class Game(object):
         w.reload_slot = -1
         w.cooldown = max(w.cooldown, 0.35)
         self._switch_flash = time.time() + 0.9
-        self.apply_gun_look()
+        self.show_gun(idx)
+        self._p_anim = ""
+        self._p_lock = 0.0
         log("换枪 -> %s" % WEAPONS[idx]["name"])
         try:
             unreal.SystemLibrary.print_string(
@@ -835,6 +1252,8 @@ class Game(object):
 
     # ---------- 敌人 ----------
     def update_zombies(self, dt, player_loc):
+        if getattr(self, "passive_zombies", False):
+            return  # 截图/调试用：敌人原地不动
         # 同屏最多 3 只同时进攻，避免被围死后毫无操作空间
         attackers = sum(1 for z in self.zombies if z["alive"] and z["state"] == "attack")
         for z in self.zombies:
@@ -955,6 +1374,7 @@ class Game(object):
         try:
             comp = self.pawn.get_component_by_class(unreal.SkeletalMeshComponent)
             comp.play_animation(self.anim("death"), False)
+            self._p_anim = "death"
         except Exception:
             pass
 
@@ -962,11 +1382,11 @@ class Game(object):
         self.hp = 100.0
         self.dead = False
         self._since_hurt = 99.0
+        self._p_anim = ""
+        self._p_lock = 0.0
         try:
             self.pawn.set_actor_location(self.spawn_point, False, False)
             self.pawn.set_actor_rotation(unreal.Rotator(0.0, -90.0, 0.0), False)
-            comp = self.pawn.get_component_by_class(unreal.SkeletalMeshComponent)
-            comp.play_animation(self.anim("idle"), True)
         except Exception:
             pass
         log("玩家重生")
@@ -1104,8 +1524,8 @@ class Game(object):
             else:
                 self.start_reload()
 
-        # 机瞄（右键收束准星与视野）
-        self._ads = self.ue_down("RightMouseButton")
+        # 机瞄（右键收束准星与视野）——鼠标键也走 Win32
+        self._ads = kb.down("RMB")
         try:
             self.cam.set_fov(self._base_fov * (0.72 if self._ads else 1.0))
         except Exception:
@@ -1124,14 +1544,21 @@ class Game(object):
         if not self.dead and self._since_hurt > 7.0 and self.hp < 100.0:
             self.hp = min(100.0, self.hp + 5.5 * dt)
 
+        self.update_camera()
+
         if self.dead:
+            self.update_gun()
             self.hud()
             return
 
-        if self.ue_down("LeftMouseButton"):
+        # 开火：鼠标左键（F 键备用，鼠标失灵时也能打）
+        if kb.down("LMB") or kb.down("F"):
             cfg = w.cfg
             if cfg["auto"] or w.cooldown <= 0:
                 self.fire()
+
+        self.update_gun()
+        self.update_player_anim(dt)
 
         self._scan_t += dt
         if self._scan_t > 0.35:
@@ -1141,26 +1568,35 @@ class Game(object):
         if kb.pressed("E"):
             self.try_loot(self.pawn.get_actor_location())
 
-        # 无窗口自测：自动瞄准最近的敌人并开火
+        # 无窗口自测：锁定一只最近的敌人并持续把准星压上去
         if self._self_test:
             self._st_t += dt
-            near = None
-            near_d = 1e9
-            cam_loc = self.cam.get_camera_location()
-            for z in self.zombies:
-                if not z["alive"]:
-                    continue
-                zp = z["actor"].get_actor_location() + unreal.Vector(0, 0, 92.0)
-                d = vlen(zp - cam_loc)
-                if d < near_d:
-                    near_d = d
-                    near = zp
-            if near is not None:
+            self._st_hold -= dt
+            if self._st_hold <= 0.0 or self._st_target is None or not self._st_target["alive"]:
+                self._st_hold = 3.0
+                best, bd = None, 1e9
+                pl = self.pawn.get_actor_location()
+                for z in self.zombies:
+                    if not z["alive"]:
+                        continue
+                    d = vlen(z["actor"].get_actor_location() - pl)
+                    if d < bd:
+                        bd, best = d, z
+                self._st_target = best
+            t = self._st_target
+            if t is not None and t["alive"] and not getattr(self, "freeze_aim", False):
                 try:
-                    self.pc.set_control_rotation(MATH.find_look_at_rotation(cam_loc, near))
+                    cam_loc = self._cam_loc or self.cam.get_camera_location()
+                    zp = t["actor"].get_actor_location() + unreal.Vector(0, 0, 92.0)
+                    r = MATH.find_look_at_rotation(cam_loc, zp)
+                    p = r.pitch
+                    if p > 180.0:
+                        p -= 360.0
+                    p = max(-25.0, min(25.0, p))
+                    self.pc.set_control_rotation(unreal.Rotator(r.roll, p, r.yaw))
                 except Exception:
                     pass
-            if self._st_t >= 0.22:
+            if self._st_t >= 0.22 and getattr(self, "auto_fire", True):
                 self._st_t = 0.0
                 self.fire()
 
