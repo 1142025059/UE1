@@ -1,0 +1,26 @@
+[
+ {
+  "name": "SM_OW_Gun_Pistol",
+  "parts": [
+   "metal",
+   "polymer"
+  ],
+  "muzzle": 18.5
+ },
+ {
+  "name": "SM_OW_Gun_Rifle",
+  "parts": [
+   "metal",
+   "wood"
+  ],
+  "muzzle": 67.0
+ },
+ {
+  "name": "SM_OW_Gun_Shotgun",
+  "parts": [
+   "metal",
+   "wood"
+  ],
+  "muzzle": 77.0
+ }
+]

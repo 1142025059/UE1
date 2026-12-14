@@ -44,7 +44,7 @@ WEAPONS = [
 ZOMBIE_HP = 100.0
 ZOMBIE_SPEED = 168.0
 # 枪模型整体放大一点：第三人称镜头 2 米外，原尺寸在屏幕上太小
-GUN_SCALE = 1.4
+GUN_SCALE = 1.0
 # 越肩镜头（相对角色枢轴，单位 cm）
 CAM_BACK = 210.0
 CAM_SIDE = 130.0
@@ -372,7 +372,12 @@ class Game(object):
                 except Exception:
                     comp = None
             if comp:
-                comp.set_material(slot, m)
+                try:
+                    n_slot = comp.get_num_materials()
+                except Exception:
+                    n_slot = 1
+                for s in range(max(1, n_slot)):
+                    comp.set_material(s, m)
                 if path not in getattr(self, "_mat_logged", set()):
                     self._mat_logged = getattr(self, "_mat_logged", set())
                     self._mat_logged.add(path)
@@ -425,10 +430,12 @@ class Game(object):
             log("地面重映射取演员失败: %r" % (e,))
             return
         swap = {
-            "WorldGridMaterial": "/Game/OpenWorld/Materials/M_OW_T_Asphalt.M_OW_T_Asphalt",
-            "M_OW_AsphaltDark": "/Game/OpenWorld/Materials/M_OW_Asphalt.M_OW_Asphalt",
-            "M_OW_AsphaltFlat2": "/Game/OpenWorld/Materials/M_OW_AsphaltNeutral.M_OW_AsphaltNeutral",
-            "M_OW_AsphaltFlat": "/Game/OpenWorld/Materials/M_OW_AsphaltNeutral.M_OW_AsphaltNeutral",
+            "WorldGridMaterial": "/Game/OpenWorld/Materials/M_OW_Ground.M_OW_Ground",
+            "M_OW_AsphaltDark": "/Game/OpenWorld/Materials/M_OW_Ground.M_OW_Ground",
+            "M_OW_AsphaltFlat2": "/Game/OpenWorld/Materials/M_OW_Ground.M_OW_Ground",
+            "M_OW_AsphaltFlat": "/Game/OpenWorld/Materials/M_OW_Ground.M_OW_Ground",
+            "M_OW_T_Asphalt": "/Game/OpenWorld/Materials/M_OW_Ground.M_OW_Ground",
+            "M_OW_Ground3": "/Game/OpenWorld/Materials/M_OW_Ground.M_OW_Ground",
         }
         cache = {}
         n = 0
@@ -494,17 +501,17 @@ class Game(object):
                             pass
                     continue  # 补光保持自己的方向
                 if lc:
-                    lc.set_intensity(10.0)
-                    lc.set_light_color(unreal.LinearColor(1.0, 0.95, 0.88, 1.0))
+                    lc.set_intensity(9.0)
+                    lc.set_light_color(unreal.LinearColor(1.0, 0.87, 0.70, 1.0))
                     try:
                         lc.set_editor_property("forward_shading_priority", 1)
                     except Exception:
                         pass
                     try:
-                        a.set_actor_rotation(unreal.Rotator(0.0, -46.0, 38.0), False)
+                        a.set_actor_rotation(unreal.Rotator(0.0, -34.0, 38.0), False)
                     except Exception:
                         pass
-                    log("平行光 -> 4 lux / 46° 高角")
+                    log("平行光 -> 9 lux / 34° 高角")
         except Exception as e:
             log("平行光调整失败: %r" % (e,))
 
@@ -513,13 +520,17 @@ class Game(object):
             for a in gs.get_all_actors_of_class(world, unreal.SkyLight):
                 lc = a.get_component_by_class(unreal.SkyLightComponent)
                 if lc:
-                    lc.set_intensity(4.5)
+                    lc.set_intensity(3.4)
+                    try:
+                        lc.set_light_color(unreal.LinearColor(1.0, 0.93, 0.82, 1.0))
+                    except Exception:
+                        pass
                     try:
                         lc.set_editor_property("real_time_capture", True)
                         lc.recapture_sky()
                     except Exception:
                         pass
-                    log("天光 -> 5.0 实时捕获")
+                    log("天光 -> 3.4 实时捕获")
         except Exception as e:
             log("天光调整失败: %r" % (e,))
 
@@ -528,12 +539,12 @@ class Game(object):
             for a in gs.get_all_actors_of_class(world, unreal.ExponentialHeightFog):
                 fc = a.get_component_by_class(unreal.ExponentialHeightFogComponent)
                 if fc:
-                    fc.set_editor_property("fog_density", 0.0035)
-                    fc.set_editor_property("fog_height_falloff", 0.15)
-                    fc.set_editor_property("start_distance", 2000.0)
+                    fc.set_editor_property("fog_density", 0.0075)
+                    fc.set_editor_property("fog_height_falloff", 0.18)
+                    fc.set_editor_property("start_distance", 800.0)
                     fc.set_editor_property("fog_inscattering_luminance",
-                                           unreal.LinearColor(0.34, 0.38, 0.45, 1.0))
-                    log("雾：密度 0.0035")
+                                           unreal.LinearColor(0.50, 0.43, 0.34, 1.0))
+                    log("雾：密度 0.0075")
         except Exception as e:
             log("雾调整失败: %r" % (e,))
 
@@ -547,11 +558,13 @@ class Game(object):
                     ("override_auto_exposure_max_brightness", True),
                     ("auto_exposure_max_brightness", 1.0),
                     ("override_auto_exposure_bias", True),
-                    ("auto_exposure_bias", 0.45),
+                    ("auto_exposure_bias", 0.28),
                     ("override_color_saturation", True),
-                    ("color_saturation", unreal.Vector4(1.10, 1.10, 1.12, 1.0)),
+                    ("color_saturation", unreal.Vector4(0.92, 0.92, 0.94, 1.0)),
                     ("override_color_contrast", True),
-                    ("color_contrast", unreal.Vector4(1.05, 1.05, 1.06, 1.0)),
+                    ("color_contrast", unreal.Vector4(1.12, 1.12, 1.13, 1.0)),
+                    ("override_color_gain", True),
+                    ("color_gain", unreal.Vector4(1.04, 1.0, 0.94, 1.0)),
                     ("override_vignette_intensity", True),
                     ("vignette_intensity", 0.35),
                     ("override_bloom_intensity", True),
@@ -903,9 +916,10 @@ class Game(object):
         self.show_gun(self.weapons.index)
 
     def gun_geom(self, gidx):
+        """返回 [(偏移 cm, 额外缩放)]，与 self.guns[gidx] 的零件顺序一一对应。"""
         if not ow_gundef or gidx not in ow_gundef.GUNS:
             return []
-        return [(p[1], p[2]) for p in ow_gundef.GUNS[gidx]["parts"]]
+        return [(p[3], 1.0) for p in ow_gundef.GUNS[gidx]["parts"]]
 
     def show_gun(self, idx):
         for gidx, parts in self.guns.items():
@@ -969,15 +983,13 @@ class Game(object):
         for i, a in enumerate(parts):
             if i >= len(geom):
                 break
-            size, off = geom[i]
+            off, sc = geom[i]
             try:
                 a.set_actor_location(
                     base + fwd * (off[0] * gs) + right * (off[1] * gs)
                     + up * (off[2] * gs), False, False)
                 a.set_actor_rotation(rot, False)
-                a.set_actor_scale3d(unreal.Vector(
-                    size[0] * gs / 100.0, size[1] * gs / 100.0,
-                    size[2] * gs / 100.0))
+                a.set_actor_scale3d(unreal.Vector(gs * sc, gs * sc, gs * sc))
             except Exception as e:
                 if not getattr(self, "_gun_err", False):
                     self._gun_err = True

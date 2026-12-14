@@ -22,3 +22,6 @@
 *.csv    text eol=lf
 *.ini    text eol=crlf
 *.uproject text eol=crlf
+
+# 建模源文件（Sculta 生成的 GLB）
+*.glb    filter=lfs diff=lfs merge=lfs -text

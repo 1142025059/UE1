@@ -182,19 +182,22 @@ def main():
     except Exception as e:
         log("补光创建失败: %r" % (e,))
 
-    # 玩家手里的枪：三把枪各由多块方块拼成，全部挂在手上，运行时只显示当前那把
-    cube = assets["cube"]
+    # 玩家手里的枪：三把枪各由 2 个真实网格零件组成，全部挂在手上，运行时只显示当前那把
     gun_count = 0
     for gidx in sorted(ow_gundef.GUNS.keys()):
         spec = ow_gundef.GUNS[gidx]
-        for pidx, (pname, size, off, matkey) in enumerate(spec["parts"]):
+        for pidx, (pname, path, matkey, off) in enumerate(spec["parts"]):
+            mesh = unreal.load_asset(path)
+            if not mesh:
+                log("枪零件网格缺失 %s" % path)
+                continue
             a = eas.spawn_actor_from_class(
                 unreal.StaticMeshActor, unreal.Vector(sp.x, sp.y, sp.z + 3200),
                 unreal.Rotator(0, 0, 0))
             a.set_actor_label(ow_gundef.part_label(gidx, pidx))
             a.tags = [TAG_GUN, ow_gundef.part_tag(gidx)]
             comp = a.static_mesh_component
-            comp.set_static_mesh(cube)
+            comp.set_static_mesh(mesh)
             try:
                 comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
             except Exception as e:
@@ -207,7 +210,7 @@ def main():
                     log("材质缺失 %s" % ow_gundef.MATS[matkey])
             except Exception as e:
                 log("材质设置失败 %s: %r" % (pname, e))
-            a.set_actor_scale3d(unreal.Vector(size[0] / 100.0, size[1] / 100.0, size[2] / 100.0))
+            a.set_actor_scale3d(unreal.Vector(1.0, 1.0, 1.0))
             a.set_actor_hidden_in_game(True)
             a.set_mobility(unreal.ComponentMobility.MOVABLE)
             gun_count += 1

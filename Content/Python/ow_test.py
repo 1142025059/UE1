@@ -395,8 +395,14 @@ def tick(dt):
                     s["lvl"] = True
                     g.freeze_aim = True
                     r = g.pc.get_control_rotation()
-                    g.pc.set_control_rotation(unreal.Rotator(0.0, 0.0, r.yaw))
+                    s["base_yaw"] = r.yaw
                     log("真窗口模式：镜头放平 yaw=%.1f" % r.yaw)
+                # 缓慢环视一圈，方便从玩家视角检查周围建筑
+                try:
+                    g.pc.set_control_rotation(
+                        unreal.Rotator(0.0, 0.0, s.get("base_yaw", 0.0) + el * 18.0))
+                except Exception:
+                    pass
             except Exception as e:
                 log("真窗口模式设置失败: %r" % (e,))
             if el > 4.0 and not s.get("shot1"):
