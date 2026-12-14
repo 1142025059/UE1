@@ -583,6 +583,77 @@ class Game(object):
         return best, math.sqrt(bd) / 100.0
 
     # ---------- 会话 ----------
+    # ---------- 声音 ----------
+    def load_sounds(self):
+        """把 /Game/OpenWorld/Audio 下的 SoundWave 读进内存（缺失就静音运行，不报错）。"""
+        self.snd = {}
+        self.snd_groups = {}
+        base = "/Game/OpenWorld/Audio/"
+        single = {
+            "pistol": "S_OW_Pistol", "rifle": "S_OW_Rifle", "shotgun": "S_OW_Shotgun",
+            "reload": "S_OW_Reload", "dry": "S_OW_DryFire", "hurt": "S_OW_Hurt",
+            "pickup": "S_OW_Pickup", "heart": "S_OW_Heartbeat", "wind": "S_OW_Wind",
+        }
+        for k, n in single.items():
+            try:
+                a = unreal.load_asset(base + n)
+                if a:
+                    self.snd[k] = a
+            except Exception:
+                pass
+        for key, prefix, cnt in (("zidle", "S_OW_ZIdle_", 6), ("zattack", "S_OW_ZAttack_", 4),
+                                 ("zdie", "S_OW_ZDie_", 4), ("step", "S_OW_Step_", 5),
+                                 ("hit", "S_OW_Hit_", 3)):
+            lst = []
+            for i in range(cnt):
+                try:
+                    a = unreal.load_asset("%s%s%02d" % (base, prefix, i))
+                    if a:
+                        lst.append(a)
+                except Exception:
+                    pass
+            self.snd_groups[key] = lst
+        log("音效：单条 %d 个，分组 %s" % (
+            len(self.snd), {k: len(v) for k, v in self.snd_groups.items()}))
+
+    def pick_snd(self, key):
+        if key in (getattr(self, "snd_groups", None) or {}):
+            lst = self.snd_groups.get(key) or []
+            return random.choice(lst) if lst else None
+        return (getattr(self, "snd", None) or {}).get(key)
+
+    def play2d(self, key, vol=1.0, pitch=1.0):
+        if getattr(self, "mute", False) or not getattr(self, "pawn", None):
+            return
+        s = self.pick_snd(key)
+        if s is None:
+            return
+        try:
+            unreal.GameplayStatics.play_sound2d(self.pawn, s, vol, pitch)
+        except Exception as e:
+            if not getattr(self, "_snd_err", False):
+                self._snd_err = True
+                log("播放声音失败: %r" % (e,))
+
+    def play_at(self, key, loc, vol=1.0, pitch=1.0, max_dist=2600.0):
+        """在世界某点播放，按距离手动衰减（没做衰减资产，直接用音量平方衰减）。"""
+        if getattr(self, "mute", False) or not getattr(self, "pawn", None):
+            return
+        s = self.pick_snd(key)
+        if s is None:
+            return
+        try:
+            d = vlen(loc - self.pawn.get_actor_location())
+            if d > max_dist:
+                return
+            k = 1.0 - d / max_dist
+            unreal.GameplayStatics.play_sound_at_location(
+                self.pawn, s, loc, unreal.Rotator(0.0, 0.0, 0.0), vol * k * k, pitch)
+        except Exception as e:
+            if not getattr(self, "_snd_err", False):
+                self._snd_err = True
+                log("播放声音失败: %r" % (e,))
+
     def bind_world(self, world):
         self.world = world
         gs = unreal.GameplayStatics
@@ -610,6 +681,7 @@ class Game(object):
                 "rate": random.uniform(0.88, 1.12), "avoid_t": 0.0,
                 "avoid_side": 1.0 if i % 2 == 0 else -1.0, "probe_t": random.uniform(0, 0.7),
                 "yaw": 0.0, "stagger": 0.0,
+                "groan_t": random.uniform(1.0, 9.0),
             }
             self.zombies.append(z)
             self._zmap[a] = z
@@ -691,11 +763,16 @@ class Game(object):
         except Exception:
             pass
         self._st_t = 0.0
+        self.load_sounds()
+        self._step_acc = 0.0
+        self._step_t = 0.0
+        self._heart_t = 0.0
         try:
             self._self_test = "owtest" in (unreal.SystemLibrary.get_command_line() or "")
         except Exception:
             self._self_test = False
         self._ready = True
+        self.play2d("wind", 0.32)
         try:
             unreal.SystemLibrary.print_string(
                 self.world,
@@ -1050,11 +1127,15 @@ class Game(object):
         if w.reloading > 0 or w.cooldown > 0:
             return
         if w.ammo[w.index] <= 0:
+            if w.reserve[w.index] <= 0:
+                self.play2d("dry", 0.7)
             self.start_reload()
             return
         w.ammo[w.index] -= 1
         w.cooldown = 60.0 / cfg["rpm"]
         self.shots += 1
+        self.play2d(("pistol", "rifle", "shotgun")[w.index], 0.85,
+                    random.uniform(0.96, 1.05))
         try:
             self.play_player_anim(self.player_anim_prefix() + "_fire", False, 1.0, True)
             self._p_lock = 0.16
@@ -1121,6 +1202,8 @@ class Game(object):
         if hit_any:
             self.hits += 1
             self._hitmarker_until = time.time() + 0.12
+            if impact is not None:
+                self.play_at("hit", impact, 0.9, random.uniform(0.9, 1.15))
         if head_any:
             self.heads += 1
 
@@ -1137,6 +1220,7 @@ class Game(object):
         z["state"] = "dead"
         self.kills += 1
         self.set_anim(z, "death" if random.random() < 0.5 else "death2", False)
+        self.play_at("zdie", z["actor"].get_actor_location(), 1.0, random.uniform(0.9, 1.05))
 
     def start_reload(self):
         w = self.weapons
@@ -1145,6 +1229,7 @@ class Game(object):
             return
         w.reloading = cfg["reload"]
         w.reload_slot = w.index
+        self.play2d("reload", 0.7)
         try:
             self.play_player_anim(self.player_anim_prefix() + "_reload", False, 1.0, True)
             self._p_lock = cfg["reload"]
@@ -1174,6 +1259,7 @@ class Game(object):
         w.cooldown = max(w.cooldown, 0.35)
         self._switch_flash = time.time() + 0.9
         self.show_gun(idx)
+        self.play2d("dry", 0.45, 1.15)
         self._p_anim = ""
         self._p_lock = 0.0
         log("换枪 -> %s" % WEAPONS[idx]["name"])
@@ -1272,6 +1358,11 @@ class Game(object):
             delta = player_loc - loc
             dist = vlen(delta)
             z["cd"] = max(0.0, z["cd"] - dt)
+            z["groan_t"] -= dt
+            if z["groan_t"] <= 0.0:
+                z["groan_t"] = random.uniform(5.0, 12.0)
+                if dist < 3200.0:
+                    self.play_at("zidle", loc, 0.5, random.uniform(0.85, 1.1))
 
             # 受击硬直
             if z["stagger"] > 0:
@@ -1300,6 +1391,7 @@ class Game(object):
                     if dist <= ZOMBIE_ATTACK_RANGE + 55.0:
                         self.hp -= ZOMBIE_ATTACK_DMG
                         self._since_hurt = 0.0
+                        self.play2d("hurt", 0.85, random.uniform(0.9, 1.1))
                         if self.hp <= 0:
                             self.player_die()
                 if z["st_t"] >= 1.05:
@@ -1318,6 +1410,7 @@ class Game(object):
                     z["anim"] = ""
                     self.set_anim(z, "attack" if random.random() < 0.7 else "attack2",
                                   False, random.uniform(0.95, 1.12))
+                    self.play_at("zattack", loc, 0.9, random.uniform(0.9, 1.1))
                 else:
                     if z["anim"] != "idle":
                         z["anim"] = ""
@@ -1428,6 +1521,7 @@ class Game(object):
             pass
         self._looted.add(near)
         self.looted += 1
+        self.play2d("pickup", 0.8)
         w = self.weapons
         msg = ""
         if self.looted % 3 == 0:
@@ -1559,6 +1653,27 @@ class Game(object):
 
         self.update_gun()
         self.update_player_anim(dt)
+
+        # 脚步声：按走过的距离触发
+        try:
+            v = self.pawn.get_velocity()
+            sp = math.sqrt(v.x * v.x + v.y * v.y)
+            if sp > 60.0:
+                self._step_acc += sp * dt
+                stride = 215.0 if sp > 620.0 else 165.0
+                if self._step_acc >= stride:
+                    self._step_acc = 0.0
+                    self.play2d("step", 0.26, random.uniform(0.9, 1.1))
+            else:
+                self._step_acc = min(self._step_acc, 120.0)
+        except Exception:
+            pass
+        # 心跳：残血时提醒
+        if self.hp < 35.0 and not self.dead:
+            self._heart_t -= dt
+            if self._heart_t <= 0.0:
+                self._heart_t = 0.95
+                self.play2d("heart", 0.55)
 
         self._scan_t += dt
         if self._scan_t > 0.35:
