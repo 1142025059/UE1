@@ -413,12 +413,14 @@ def tick(dt):
                         except Exception as e:
                             log("摆放僵尸失败: %r" % (e,))
                     # 分阶段触发受击 / 死亡，验证这两类动画和部件同步
-                    if el > 9.0 and not s.get("zhit"):
+                    if el > 7.0 and not s.get("zhit"):
                         s["zhit"] = True
                         try:
+                            pl = g.pawn.get_actor_location()
                             zs = [z for z in g.zombies if z["alive"]]
-                            if len(zs) > 2:
-                                z = zs[2]
+                            zs.sort(key=lambda z: (z["actor"].get_actor_location() - pl).length())
+                            if zs:
+                                z = zs[0]
                                 z["stagger"] = 0.34
                                 g.set_anim(z, "hit", False)
                                 z["state"] = "hit"
@@ -426,15 +428,19 @@ def tick(dt):
                                 log("受击验证：%s 类型=%s" % (z["actor"].get_actor_label(), z.get("type")))
                         except Exception as e:
                             log("受击验证失败: %r" % (e,))
-                    if el > 13.0 and not s.get("zkill"):
+                    if el > 10.0 and not s.get("zkill"):
                         s["zkill"] = True
                         try:
-                            zs = [z for z in g.zombies if z["alive"]]
-                            if len(zs) > 3:
-                                g.kill_zombie(zs[3])
+                            # 挑离玩家最远的那只（刚围上来、站在画面边上），倒下和消失都看得清
+                            pl = g.pawn.get_actor_location()
+                            zs = [z for z in g.zombies if z["alive"]
+                                  and (z["actor"].get_actor_location() - pl).length() < 700.0]
+                            zs.sort(key=lambda z: -(z["actor"].get_actor_location() - pl).length())
+                            if zs:
+                                g.kill_zombie(zs[0])
                                 log("死亡验证：%s 类型=%s 部件=%d" % (
-                                    zs[3]["actor"].get_actor_label(), zs[3].get("type"),
-                                    len(zs[3].get("parts", []))))
+                                    zs[0]["actor"].get_actor_label(), zs[0].get("type"),
+                                    len(zs[0].get("parts", []))))
                         except Exception as e:
                             log("死亡验证失败: %r" % (e,))
                 if not s.get("lvl"):
@@ -443,10 +449,10 @@ def tick(dt):
                     r = g.pc.get_control_rotation()
                     s["base_yaw"] = r.yaw
                     log("真窗口模式：镜头放平 yaw=%.1f" % r.yaw)
-                # 缓慢环视一圈，方便从玩家视角检查周围建筑
+                # 缓慢环视一圈，方便从玩家视角检查周围建筑（僵尸近景模式不转镜头，盯着它们看）
                 try:
-                    g.pc.set_control_rotation(
-                        unreal.Rotator(0.0, 0.0, s.get("base_yaw", 0.0) + el * 18.0))
+                    g.pc.set_control_rotation(unreal.Rotator(
+                        0.0, 0.0, s.get("base_yaw", 0.0) + (0.0 if s.get("zshot") else el * 18.0)))
                 except Exception:
                     pass
             except Exception as e:
@@ -484,7 +490,8 @@ def tick(dt):
                 import ow_game
                 g = ow_game._game
                 # 自测：关掉自动开火与前台守卫，改用真实注入事件驱动
-                g.auto_fire = False
+                # （-owhead 例外：无窗口模式下注入的键鼠收不到，只能靠运行时自己瞄准头部开火）
+                g.auto_fire = bool(s.get("head"))
                 g.kb.guard = False
                 log("自测模式：auto_fire=False guard=False win32=%s" % g.kb.ok)
             except Exception as e:
@@ -611,6 +618,7 @@ def start():
         return
     _state["shotmode"] = "owshot" in cmd or "owzshot" in cmd
     _state["zshot"] = "owzshot" in cmd
+    _state["head"] = "owhead" in cmd
     log("自测启动 v0.3（真实输入注入） shotmode=%s" % _state["shotmode"])
     _state["handle"] = unreal.register_ticker_callback(tick)
 

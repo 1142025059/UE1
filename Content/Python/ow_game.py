@@ -110,6 +110,8 @@ ZOMBIE_ATTACK_CD = 1.75
 ZOMBIE_ATTACK_WINDUP = 0.42
 ZOMBIE_ATTACK_DMG = 4.5
 ZOMBIE_HIT_REACT = 0.34
+# 命中点离头部中心小于这个距离（cm）算爆头。Q 版僵尸头很大，给宽一点
+HEAD_RADIUS = 36.0
 
 ANIM = {
     "idle": "/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle",
@@ -1339,8 +1341,20 @@ class Game(object):
 
             z, zdist = self.pick_target(cam_loc, aim, cfg["range"])
             blocked = wall_d > 1.0 and zdist > 0.0 and wall_d < zdist - 35.0
+            # 射线直接打到敌人（网格体有碰撞）也算命中。
+            # 胖僵尸的身体表面比"身体中心"靠前 50cm 以上，旧逻辑会把它当成"被墙挡住"，必须排除
+            zdir = self._zmap.get(wall_actor) if wall_actor is not None else None
+            if zdir is not None and zdir["alive"]:
+                blocked = False
+                z, zdist = zdir, wall_d
             if p == 0 and self.shots <= 8:
                 try:
+                    hd = -1.0
+                    if zdir is not None and wall_pt is not None:
+                        hb = zdir["comps"][0].get_socket_location("Head")
+                        hd = vlen(wall_pt - hb)
+                        log("DBG 命中点=(%.0f,%.0f,%.0f) 头骨=(%.0f,%.0f,%.0f) 头距=%.0f 类型=%s" % (
+                            wall_pt.x, wall_pt.y, wall_pt.z, hb.x, hb.y, hb.z, hd, zdir.get("type")))
                     log("开火#%d %s 瞄准=(%.2f,%.2f,%.2f) 锥内目标=%s 距=%.0f 射线=%0.f 撞=%s 骨=%s 遮挡=%s" % (
                         self.shots, cfg["name"], aim.x, aim.y, aim.z,
                         "有" if z else "无", zdist, wall_d,
@@ -1348,13 +1362,21 @@ class Game(object):
                         bone or "-", "是" if blocked else "否"))
                 except Exception:
                     pass
-            # 射线直接打到敌人（网格体有碰撞）也算命中
-            zdir = self._zmap.get(wall_actor) if wall_actor is not None else None
-            if zdir is not None and zdir["alive"] and not blocked:
-                z, zdist = zdir, wall_d
 
             if z is not None and not blocked:
                 head = "head" in (bone or "").lower()
+                if not head:
+                    # 新僵尸模型的物理体很粗（打头也报 Torso/Body），
+                    # 改用命中点到"头部中心"（颈关节沿骨骼朝上 20cm）的距离判定爆头
+                    try:
+                        hpt = wall_pt if (zdir is not None and wall_d > 1.0) else (
+                            cam_loc + aim * max(zdist, 1.0))
+                        comp = z["comps"][0]
+                        hb = comp.get_socket_location("Head")
+                        upv = MATH.get_up_vector(comp.get_socket_rotation("Head"))
+                        head = vlen(hpt - (hb + upv * 20.0)) < HEAD_RADIUS
+                    except Exception:
+                        pass
                 dmg = cfg["dmg"] * (2.1 if head else 1.0)
                 z["hp"] -= dmg
                 hit_any = True
@@ -1802,6 +1824,25 @@ class Game(object):
         now = time.time()
         self.update_fx(now)
 
+        # 落地诊断（只跑一次）：确认玩家到底踩在什么上面
+        self._floor_t = getattr(self, "_floor_t", 0.0) + dt
+        if self._floor_t > 3.0 and not getattr(self, "_floor_logged", False):
+            self._floor_logged = True
+            try:
+                cm = self.pawn.character_movement
+                cap = self.pawn.get_component_by_class(unreal.CapsuleComponent)
+                fr = cm.current_floor
+                hr = fr.hit_result.to_tuple()
+                fa = hr[9]
+                log("落地诊断 z=%.1f 半高=%.1f 模式=%s 地板=%s 地板z=%.1f 阻断=%s" % (
+                    self.pawn.get_actor_location().z,
+                    cap.get_scaled_capsule_half_height() if cap else -1.0,
+                    cm.movement_mode,
+                    fa.get_actor_label() if fa else "无",
+                    hr[5].z, hr[0]))
+            except Exception as e:
+                log("落地诊断失败: %r" % (e,))
+
         w = self.weapons
         w.cooldown = max(0.0, w.cooldown - dt)
         if w.reloading > 0:
@@ -1911,6 +1952,12 @@ class Game(object):
                 try:
                     cam_loc = self._cam_loc or self.cam.get_camera_location()
                     zp = t["actor"].get_actor_location() + unreal.Vector(0, 0, 92.0)
+                    if getattr(self, "_aim_head", False):
+                        # -owhead：瞄准头部（颈关节再往上 25cm 才是头骨中心），验证新僵尸模型的爆头判定
+                        try:
+                            zp = t["comps"][0].get_socket_location("Head") + unreal.Vector(0, 0, 25.0)
+                        except Exception:
+                            pass
                     r = MATH.find_look_at_rotation(cam_loc, zp)
                     p = r.pitch
                     if p > 180.0:
@@ -1979,9 +2026,12 @@ def start():
     if _handle[0] is None:
         _handle[0] = unreal.register_ticker_callback(_on_tick)
         try:
-            _game._dbg = "owzdbg" in (unreal.SystemLibrary.get_command_line() or "")
+            cmd = unreal.SystemLibrary.get_command_line() or ""
+            _game._dbg = "owzdbg" in cmd
+            _game._aim_head = "owhead" in cmd
         except Exception:
             _game._dbg = False
+            _game._aim_head = False
         log("OW 运行时已启动 v0.2 键盘=%s" % ("Win32" if _game.kb.ok else "UE轮询"))
 
 
