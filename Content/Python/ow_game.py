@@ -764,6 +764,7 @@ class Game(object):
                 "rate": random.uniform(0.88, 1.12), "avoid_t": 0.0,
                 "avoid_side": 1.0 if i % 2 == 0 else -1.0, "probe_t": random.uniform(0, 0.7),
                 "stuck_t": random.uniform(0.3, 0.9), "stuck_n": 0, "stuck_loc": None,
+                "wall_n": None,
                 "yaw": 0.0, "stagger": 0.0,
                 "groan_t": random.uniform(1.0, 9.0),
                 "type": ztype, "anim_map": None, "yaw_off": 0.0, "parts": [],
@@ -817,6 +818,7 @@ class Game(object):
                 a.set_actor_hidden_in_game(True)
             except Exception:
                 pass
+        self._rebuild_ignore()
 
         self.pmesh = self.pawn.get_component_by_class(unreal.SkeletalMeshComponent)
         self.p_anim_map = None
@@ -1075,6 +1077,7 @@ class Game(object):
             self.guns[k].sort(key=lambda x: x.get_actor_label() or "")
         self.gun_attached = True
         log("枪械零件挂载: %s" % ({k: len(v) for k, v in self.guns.items()},))
+        self._rebuild_ignore()
         self.show_gun(self.weapons.index)
 
     def gun_geom(self, gidx):
@@ -1256,12 +1259,11 @@ class Game(object):
         """真实射线，返回 (撞墙距离, 命中Actor, 命中点, 骨骼名)。打空返回全 0。
         cam=True 时额外忽略僵尸（相机不该被贴脸的敌人顶进角色身体里）。
         normal=True 时改成返回五元组，末尾多一个撞击法线。
-        ignore_more：再忽略一批 actor（僵尸探路时必须忽略自己，否则射线起点就在自己身体里）。"""
-        ignore = [a for a in (getattr(self, "pawn", None),) if a]
-        for parts in (self.guns or {}).values():
-            ignore.extend(parts)
-        ignore.extend(self.tracers or [])
-        ignore.extend(self.muzzles or [])
+        ignore_more：再忽略一批 actor（僵尸探路时必须忽略自己，否则射线起点就在自己身体里）。
+
+        性能注意：这里**不用** to_dict()。一帧要打十几到几十条射线，to_dict 会把整个
+        HitResult 结构翻成 Python 字典，是最大的隐形开销之一。to_tuple() 快得多。"""
+        ignore = list(getattr(self, "_ign_base", ()))
         if cam:
             for z in (getattr(self, "zombies", None) or []):
                 ignore.append(z["actor"])
@@ -1274,25 +1276,25 @@ class Game(object):
                 False, ignore, unreal.DrawDebugTrace.NONE, True)
             if not hr:
                 return (0.0, None, None, "", None) if normal else (0.0, None, None, "")
-            d = hr.to_dict()
-            bone = ""
-            for k in ("bone_name", "hit_bone_name"):
-                v = d.get(k)
-                if v:
-                    s = str(v)
-                    if s and s.lower() != "none":
-                        bone = s
-                        break
+            # 元组字段（实测）：0=blocking_hit 3=distance 5=location 9=hit_actor 10=impact_normal
+            t = hr.to_tuple()
             if normal:
-                return (float(d.get("distance") or 0.0), d.get("hit_actor"),
-                        d.get("location"), bone, d.get("impact_normal"))
-            return (float(d.get("distance") or 0.0), d.get("hit_actor"),
-                    d.get("location"), bone)
+                return (float(t[0] and t[3] or 0.0), t[9], t[5], "", t[10])
+            return (float(t[0] and t[3] or 0.0), t[9], t[5], "")
         except Exception as e:
             if not getattr(self, "_trace_err", False):
                 self._trace_err = True
                 log("射线失败: %r" % (e,))
             return (0.0, None, None, "", None) if normal else (0.0, None, None, "")
+
+    def _rebuild_ignore(self):
+        """把"打射线时永远要忽略的 actor"缓存起来，避免每条射线都重建列表。"""
+        lst = [a for a in (getattr(self, "pawn", None),) if a]
+        for parts in (getattr(self, "guns", None) or {}).values():
+            lst.extend(parts)
+        lst.extend(getattr(self, "tracers", None) or [])
+        lst.extend(getattr(self, "muzzles", None) or [])
+        self._ign_base = lst
 
     def free_dist(self, origin, direction, length, ignore=None):
         """沿 direction 能走多远不撞墙；打空或撞到的是僵尸，都按整段 length 算。"""
@@ -1605,7 +1607,17 @@ class Game(object):
             return  # 截图/调试用：敌人原地不动
         # 同屏最多 3 只同时进攻，避免被围死后毫无操作空间
         attackers = sum(1 for z in self.zombies if z["alive"] and z["state"] == "attack")
+        # 本帧位置快照：分离循环里 O(n²) 反复调 get_actor_location 是主要开销之一
+        self._zframe = getattr(self, "_zframe", 0) + 1
+        frame = self._zframe
+        pos_now = {}
         for z in self.zombies:
+            if z["alive"]:
+                try:
+                    pos_now[z["actor"]] = z["actor"].get_actor_location()
+                except Exception:
+                    pass
+        for zi, z in enumerate(self.zombies):
             if not z["alive"]:
                 if z["dying"] > 0:
                     z["dying"] -= dt
@@ -1614,7 +1626,7 @@ class Game(object):
                 continue
 
             a = z["actor"]
-            loc = a.get_actor_location()
+            loc = pos_now.get(a) or a.get_actor_location()
             delta = player_loc - loc
             dist = vlen(delta)
             z["cd"] = max(0.0, z["cd"] - dt)
@@ -1685,8 +1697,9 @@ class Game(object):
             # 探路射线必须忽略自己：起点就在自己身体里，不然永远先撞到自己，等于没有墙
             self_ign = [a] + z.get("parts", [])
             z["probe_t"] -= dt
-            if z["probe_t"] <= 0.0:
-                z["probe_t"] = 0.4
+            # 探路要打 1~3 条射线，是最贵的部分：按僵尸下标错开，每帧只让一部分僵尸探路
+            if z["probe_t"] <= 0.0 and (frame + zi) % 2 == 0:
+                z["probe_t"] = 0.45
                 # 前方被挡：比较左前、右前哪边更空，就往哪边绕（不再左右来回抖）
                 if self.free_dist(origin, n, 230.0, self_ign) < 229.0:
                     dl = self.free_dist(origin, vrot(n, -55.0), 340.0, self_ign)
@@ -1716,10 +1729,14 @@ class Game(object):
 
             step = z["speed"] * dt
             mv = n * step
-            # 贴墙滑行：面前 45cm 内有墙就不往墙里钻，只保留沿墙的那部分位移
-            wd, wa, _, _, wn = self.trace(origin, origin + n * (step + 45.0),
-                                          normal=True, ignore_more=self_ign)
-            if wd > 1.0 and self._zmap.get(wa) is None and wn is not None:
+            # 贴墙滑行：面前 45cm 内有墙就不往墙里钻，只保留沿墙的那部分位移。
+            # 正在绕行时每帧检测（此时最容易蹭墙），平时每 3 帧一次，法线缓存下来继续用
+            if z["avoid_t"] > 0 or (frame + zi) % 3 == 0:
+                wd, wa, _, _, wn = self.trace(origin, origin + n * (step + 45.0),
+                                              normal=True, ignore_more=self_ign)
+                z["wall_n"] = wn if (wd > 1.0 and self._zmap.get(wa) is None) else None
+            wn = z.get("wall_n")
+            if wn is not None:
                 into = mv.x * wn.x + mv.y * wn.y
                 if into < 0.0:
                     mv = unreal.Vector(mv.x - into * wn.x, mv.y - into * wn.y, 0.0)
@@ -1731,7 +1748,7 @@ class Game(object):
                 for z2 in self.zombies:
                     if z2 is z or not z2["alive"]:
                         continue
-                    p2 = z2["actor"].get_actor_location()
+                    p2 = pos_now.get(z2["actor"])
                     dd = new_loc - p2
                     dd.z = 0.0
                     dl = vlen(dd)
@@ -1829,6 +1846,20 @@ class Game(object):
         log("拾取补给(%d) %s 剩余=%d" % (self.looted, msg, len(self.crates) - self.looted))
 
     # ---------- 主循环 ----------
+    def _prof(self, name, t0):
+        """分区计时（-owprof 时才累加），用来判断每帧脚本时间花在哪。"""
+        if not getattr(self, "_prof_on", False):
+            return
+        d = (time.perf_counter() - t0) * 1000.0
+        self._prof_acc[name] = self._prof_acc.get(name, 0.0) + d
+
+    def hud_tick(self, dt):
+        """HUD 不必每帧重画：50ms 一次，肉眼无差别，但省掉大量 print_string 开销。"""
+        self._hud_acc = getattr(self, "_hud_acc", 0.0) + dt
+        if self._hud_acc >= 0.05:
+            self._hud_acc = 0.0
+            self.hud()
+
     def hud(self):
         w = self.weapons
         cfg = w.cfg
@@ -1860,8 +1891,17 @@ class Game(object):
             pass
 
     def tick(self, dt):
+        # 帧率统计按真实帧间隔算（下面的 dt 会被限幅，不能拿来算）
+        raw = dt
+        self._fps_n = getattr(self, "_fps_n", 0) + 1
+        self._fps_t = getattr(self, "_fps_t", 0.0) + (raw if raw > 0 else 0.0)
+        if self._fps_t >= 1.0:
+            self.fps = self._fps_n / self._fps_t
+            self._fps_n = 0
+            self._fps_t = 0.0
         if dt <= 0 or dt > 0.5:
             dt = 0.016
+        _t_start = time.perf_counter()
         eu = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
         world = eu.get_game_world()
         if not world:
@@ -1945,21 +1985,31 @@ class Game(object):
         if not self.dead and self._since_hurt > 7.0 and self.hp < 100.0:
             self.hp = min(100.0, self.hp + 5.5 * dt)
 
+        _tp = time.perf_counter()
         self.update_camera()
+        self._prof("相机", _tp)
 
         if self.dead:
+            _tp = time.perf_counter()
             self.update_gun()
-            self.hud()
+            self._prof("枪", _tp)
+            self.hud_tick(dt)
             return
 
         # 开火：鼠标左键（F 键备用，鼠标失灵时也能打）
         if kb.down("LMB") or kb.down("F"):
             cfg = w.cfg
             if cfg["auto"] or w.cooldown <= 0:
+                _tp = time.perf_counter()
                 self.fire()
+                self._prof("开火", _tp)
 
+        _tp = time.perf_counter()
         self.update_gun()
+        self._prof("枪", _tp)
+        _tp = time.perf_counter()
         self.update_player_anim(dt)
+        self._prof("玩家动画", _tp)
 
         # 脚步声：按走过的距离触发
         try:
@@ -2028,8 +2078,12 @@ class Game(object):
                 self._st_t = 0.0
                 self.fire()
 
+        _tp = time.perf_counter()
         self.update_zombies(dt, self.pawn.get_actor_location())
-        self.hud()
+        self._prof("僵尸", _tp)
+        _tp = time.perf_counter()
+        self.hud_tick(dt)
+        self._prof("HUD", _tp)
 
         # 临时诊断：骨骼动画是否真的在播（-owzdbg 开启）
         if getattr(self, "_dbg", False):
@@ -2058,13 +2112,25 @@ class Game(object):
                 except Exception as e:
                     log("DBG 玩家失败 %r" % (e,))
 
+        self._ms_sum = getattr(self, "_ms_sum", 0.0) + (time.perf_counter() - _t_start) * 1000.0
+        self._ms_n = getattr(self, "_ms_n", 0) + 1
         self._log_t += dt
         if self._log_t > 5.0:
             self._log_t = 0.0
-            log("状态 hp=%.0f %s 弹药=%d/%d 射击=%d 命中=%d 爆头=%d 击杀=%d 存活=%d 区域=%s 补给=%.0fm" % (
+            nf = max(1, self._ms_n)
+            ms = self._ms_sum / nf
+            self._ms_sum = 0.0
+            self._ms_n = 0
+            log("状态 hp=%.0f %s 弹药=%d/%d 射击=%d 命中=%d 爆头=%d 击杀=%d 存活=%d 区域=%s 补给=%.0fm 帧率=%.0f 每帧脚本=%.1fms" % (
                 self.hp, w.cfg["name"], w.ammo[w.index], w.reserve[w.index],
                 self.shots, self.hits, self.heads, self.kills,
-                sum(1 for z in self.zombies if z["alive"]), self.zone_name, self.crate_dist))
+                sum(1 for z in self.zombies if z["alive"]), self.zone_name, self.crate_dist,
+                getattr(self, "fps", 0.0), ms))
+            if getattr(self, "_prof_on", False) and self._prof_acc:
+                seg = " ".join("%s=%.2f" % (k, v / nf) for k, v in
+                               sorted(self._prof_acc.items(), key=lambda kv: -kv[1]))
+                log("分区耗时(ms/帧) " + seg)
+                self._prof_acc = {}
 
 
 _game = Game()
@@ -2087,9 +2153,13 @@ def start():
             cmd = unreal.SystemLibrary.get_command_line() or ""
             _game._dbg = "owzdbg" in cmd
             _game._aim_head = "owhead" in cmd
+            _game._prof_on = "owprof" in cmd
+            _game._prof_acc = {}
         except Exception:
             _game._dbg = False
             _game._aim_head = False
+            _game._prof_on = False
+            _game._prof_acc = {}
         log("OW 运行时已启动 v0.2 键盘=%s" % ("Win32" if _game.kb.ok else "UE轮询"))
 
 
