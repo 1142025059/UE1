@@ -483,6 +483,63 @@ def tick(dt):
                 s["phase"] = "done"
                 s["t0"] = now
             return True
+        if s.get("stuck"):
+            # 绕障验证：玩家躲到 0 号楼南侧，僵尸放到北侧，直线被整栋楼挡住，
+            # 看它能不能自己绕到玩家身边（而不是穿墙或者原地抖动）
+            try:
+                import ow_game
+                g = ow_game._game
+                g.auto_fire = False
+                g.kb.guard = False
+                g.freeze_aim = True
+                if el > 2.0 and not s.get("stk_set"):
+                    s["stk_set"] = True
+                    g.hp = 100000.0
+                    g.pawn.set_actor_location(
+                        unreal.Vector(11500.0, -1250.0, 95.0), False, False)
+                    zs = [z for z in g.zombies if z["alive"]]
+                    for k, z in enumerate(zs):
+                        if k == 0:
+                            z["actor"].set_actor_location(
+                                unreal.Vector(11500.0, 1250.0, 100.0), False, False)
+                            s["stk_z"] = z
+                        else:
+                            # 其余的挪到看不见的地方去，只留一只在场上
+                            z["actor"].set_actor_location(
+                                unreal.Vector(-30000.0 - k * 300.0, 30000.0, 100.0), False, False)
+                    s["stk_log"] = 0.0
+                    log("绕障验证：玩家=(11500,-1250) 僵尸=(11500,1250) 楼占 x 9733..11733 y -1000..1000")
+                z = s.get("stk_z")
+                if z and el - s["stk_log"] > 2.0:
+                    s["stk_log"] = el
+                    zl = z["actor"].get_actor_location()
+                    pl = g.pawn.get_actor_location()
+                    log("绕障 t=%.0fs 僵尸=(%.0f,%.0f) 距离=%.0f 状态=%s 绕行=%s" % (
+                        el, zl.x, zl.y, math.hypot(zl.x - pl.x, zl.y - pl.y), z["state"],
+                        "是" if z["avoid_t"] > 0 else "否"))
+                    if not s.get("stk_diag"):
+                        s["stk_diag"] = True
+                        try:
+                            org = zl + unreal.Vector(0, 0, 70.0)
+                            ign = [z["actor"]] + z.get("parts", [])
+                            raw = g.trace(org, org + unreal.Vector(0, -1, 0) * 400.0,
+                                          normal=True, ignore_more=ign)
+                            wa = raw[1]
+                            log("绕障诊断 world=%s raw距离=%s 物体=%s 在僵尸表里=%s free=%.0f" % (
+                                g.world.get_name() if g.world else "无", raw[0],
+                                wa.get_actor_label() if wa else "无",
+                                g._zmap.get(wa) is not None,
+                                g.free_dist(org, unreal.Vector(0, -1, 0), 230.0, ign)))
+                        except Exception as e:
+                            log("绕障诊断失败: %r" % (e,))
+            except Exception as e:
+                log("绕障验证失败: %r" % (e,))
+            if el > 38.0:
+                log("绕障验证结束 " + game_state())
+                end_play()
+                s["phase"] = "done"
+                s["t0"] = now
+            return True
         if not s.get("diag"):
             s["diag"] = True
             diagnose_once()
@@ -614,11 +671,12 @@ def start():
         cmd = unreal.SystemLibrary.get_command_line() or ""
     except Exception:
         pass
-    if "owtest" not in cmd and "owshot" not in cmd and "owzshot" not in cmd:
+    if "owtest" not in cmd and "owshot" not in cmd and "owzshot" not in cmd and "owstuck" not in cmd:
         return
     _state["shotmode"] = "owshot" in cmd or "owzshot" in cmd
     _state["zshot"] = "owzshot" in cmd
     _state["head"] = "owhead" in cmd
+    _state["stuck"] = "owstuck" in cmd
     log("自测启动 v0.3（真实输入注入） shotmode=%s" % _state["shotmode"])
     _state["handle"] = unreal.register_ticker_callback(tick)
 

@@ -763,6 +763,7 @@ class Game(object):
                 "anim": "", "speed": ZOMBIE_SPEED * random.uniform(0.84, 1.14),
                 "rate": random.uniform(0.88, 1.12), "avoid_t": 0.0,
                 "avoid_side": 1.0 if i % 2 == 0 else -1.0, "probe_t": random.uniform(0, 0.7),
+                "stuck_t": random.uniform(0.3, 0.9), "stuck_n": 0, "stuck_loc": None,
                 "yaw": 0.0, "stagger": 0.0,
                 "groan_t": random.uniform(1.0, 9.0),
                 "type": ztype, "anim_map": None, "yaw_off": 0.0, "parts": [],
@@ -787,6 +788,9 @@ class Game(object):
                 self.apply_mat(a, MATS[cols[i % 3]])
             self.zombies.append(z)
             self._zmap[a] = z
+            # 面部/舌头等部件也算这只僵尸的一部分：子弹打上去算命中，探路时不当墙
+            for p in z["parts"]:
+                self._zmap[p] = z
             self.set_anim(z, "idle", True, z["rate"] * 0.9)
 
         self.tracers = self.find_by_tag(TAG_TRACER)
@@ -1240,9 +1244,11 @@ class Game(object):
         except Exception:
             return self.pawn.get_actor_location()
 
-    def trace(self, start, end, cam=False):
+    def trace(self, start, end, cam=False, normal=False, ignore_more=None):
         """真实射线，返回 (撞墙距离, 命中Actor, 命中点, 骨骼名)。打空返回全 0。
-        cam=True 时额外忽略僵尸（相机不该被贴脸的敌人顶进角色身体里）。"""
+        cam=True 时额外忽略僵尸（相机不该被贴脸的敌人顶进角色身体里）。
+        normal=True 时改成返回五元组，末尾多一个撞击法线。
+        ignore_more：再忽略一批 actor（僵尸探路时必须忽略自己，否则射线起点就在自己身体里）。"""
         ignore = [a for a in (getattr(self, "pawn", None),) if a]
         for parts in (self.guns or {}).values():
             ignore.extend(parts)
@@ -1252,12 +1258,14 @@ class Game(object):
             for z in (getattr(self, "zombies", None) or []):
                 ignore.append(z["actor"])
                 ignore.extend(z.get("parts", []))
+        if ignore_more:
+            ignore.extend(ignore_more)
         try:
             hr = unreal.SystemLibrary.line_trace_single(
                 self.world, start, end, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1,
                 False, ignore, unreal.DrawDebugTrace.NONE, True)
             if not hr:
-                return (0.0, None, None, "")
+                return (0.0, None, None, "", None) if normal else (0.0, None, None, "")
             d = hr.to_dict()
             bone = ""
             for k in ("bone_name", "hit_bone_name"):
@@ -1267,13 +1275,23 @@ class Game(object):
                     if s and s.lower() != "none":
                         bone = s
                         break
+            if normal:
+                return (float(d.get("distance") or 0.0), d.get("hit_actor"),
+                        d.get("location"), bone, d.get("impact_normal"))
             return (float(d.get("distance") or 0.0), d.get("hit_actor"),
                     d.get("location"), bone)
         except Exception as e:
             if not getattr(self, "_trace_err", False):
                 self._trace_err = True
                 log("射线失败: %r" % (e,))
-            return (0.0, None, None, "")
+            return (0.0, None, None, "", None) if normal else (0.0, None, None, "")
+
+    def free_dist(self, origin, direction, length, ignore=None):
+        """沿 direction 能走多远不撞墙；打空或撞到的是僵尸，都按整段 length 算。"""
+        wd, wa, _, _ = self.trace(origin, origin + direction * length, ignore_more=ignore)
+        if wd > 1.0 and self._zmap.get(wa) is None:
+            return wd
+        return length
 
     def pick_target(self, cam_loc, aim, max_dist):
         """在瞄准锥里挑最近的敌人（还需通过墙体校验）。"""
@@ -1654,20 +1672,51 @@ class Game(object):
             # 追击：直线 + 绕障 + 互相分离
             flat = unreal.Vector(delta.x, delta.y, 0.0)
             n = vnorm(flat)
+            origin = loc + unreal.Vector(0, 0, 70.0)
+            # 探路射线必须忽略自己：起点就在自己身体里，不然永远先撞到自己，等于没有墙
+            self_ign = [a] + z.get("parts", [])
             z["probe_t"] -= dt
             if z["probe_t"] <= 0.0:
-                z["probe_t"] = 0.55
-                probe_end = loc + unreal.Vector(0, 0, 70.0) + n * 240.0
-                wd, wa, _, _ = self.trace(loc + unreal.Vector(0, 0, 70.0), probe_end)
-                if wd > 1.0 and self._zmap.get(wa) is None:
-                    z["avoid_t"] = 0.55
+                z["probe_t"] = 0.4
+                # 前方被挡：比较左前、右前哪边更空，就往哪边绕（不再左右来回抖）
+                if self.free_dist(origin, n, 230.0, self_ign) < 229.0:
+                    dl = self.free_dist(origin, vrot(n, -55.0), 340.0, self_ign)
+                    dr = self.free_dist(origin, vrot(n, 55.0), 340.0, self_ign)
+                    if abs(dl - dr) < 45.0:
+                        side = z["avoid_side"]
+                    else:
+                        side = -1.0 if dl > dr else 1.0
+                    z["avoid_side"] = side
+                    z["avoid_t"] = 0.9
+            # 卡住检测：半秒没挪窝就换边，并加大绕行角度贴着墙走
+            z["stuck_t"] -= dt
+            if z["stuck_t"] <= 0.0:
+                z["stuck_t"] = 0.6
+                prev = z["stuck_loc"]
+                moved = (math.hypot(loc.x - prev.x, loc.y - prev.y) if prev else 999.0)
+                z["stuck_loc"] = loc
+                z["stuck_n"] = z["stuck_n"] + 1 if moved < 28.0 else 0
+                if z["stuck_n"] >= 2:
+                    z["stuck_n"] = 0
                     z["avoid_side"] = -z["avoid_side"]
+                    z["avoid_t"] = 2.0
             if z["avoid_t"] > 0:
                 z["avoid_t"] -= dt
-                n = vrot(n, 58.0 * z["avoid_side"])
+                ang = 88.0 if z["avoid_t"] > 1.2 else 58.0
+                n = vrot(n, ang * z["avoid_side"])
 
             step = z["speed"] * dt
-            new_loc = loc + n * step
+            mv = n * step
+            # 贴墙滑行：面前 45cm 内有墙就不往墙里钻，只保留沿墙的那部分位移
+            wd, wa, _, _, wn = self.trace(origin, origin + n * (step + 45.0),
+                                          normal=True, ignore_more=self_ign)
+            if wd > 1.0 and self._zmap.get(wa) is None and wn is not None:
+                into = mv.x * wn.x + mv.y * wn.y
+                if into < 0.0:
+                    mv = unreal.Vector(mv.x - into * wn.x, mv.y - into * wn.y, 0.0)
+                    if z["avoid_t"] < 0.5:
+                        z["avoid_t"] = 0.5
+            new_loc = loc + mv
             try:
                 # 分离：避免叠成一坨
                 for z2 in self.zombies:
