@@ -1133,6 +1133,14 @@ class Game(object):
         fwd = MATH.get_forward_vector(rot)
         right = MATH.get_right_vector(rot)
         up = MATH.get_up_vector(rot)
+        # 幸存者模型没有开火动画，用程序化的后坐表现：枪身后坐、枪口上跳，0.1 秒内回正
+        k = max(0.0, (getattr(self, "_recoil_until", 0.0) - time.time()) / 0.10)
+        if k > 0.0:
+            base = base - fwd * (7.0 * k) + up * (2.5 * k)
+            rot = unreal.Rotator(0.0, pitch + 8.0 * k, rot.yaw)
+            fwd = MATH.get_forward_vector(rot)
+            right = MATH.get_right_vector(rot)
+            up = MATH.get_up_vector(rot)
         idx = self.weapons.index
         mz = 40.0
         gs = GUN_SCALE
@@ -1331,6 +1339,7 @@ class Game(object):
         w.ammo[w.index] -= 1
         w.cooldown = 60.0 / cfg["rpm"]
         self.shots += 1
+        self._recoil_until = time.time() + 0.10
         self.play2d(("pistol", "rifle", "shotgun")[w.index], 0.85,
                     random.uniform(0.96, 1.05))
         try:
